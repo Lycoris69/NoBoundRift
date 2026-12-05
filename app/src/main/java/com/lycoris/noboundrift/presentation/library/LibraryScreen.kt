@@ -627,7 +627,9 @@ private fun LibraryDownloadChapterRow(
             }
             val sub = when (entity.status) {
                 DownloadStatus.QUEUED -> "Queued"
-                DownloadStatus.DOWNLOADING -> "${entity.downloadedPages} / ${entity.totalPages} pages"
+                DownloadStatus.DOWNLOADING ->
+                    // Novel chapters are a single text file (totalPages = 1) — no page counter.
+                    if (entity.totalPages > 1) "${entity.downloadedPages} / ${entity.totalPages} pages" else "Downloading…"
                 DownloadStatus.COMPLETED -> "Downloaded"
                 DownloadStatus.FAILED -> "Failed"
             }

@@ -42,6 +42,12 @@ class DownloadRepositoryImpl @Inject constructor(
         // Skip if already queued, downloading, or completed — only retry FAILED entries.
         val existing = downloadDao.getByChapterUrl(normalizedUrl)
         if (existing != null && existing.status != DownloadStatus.FAILED) return
+        if (existing != null) {
+            // FAILED / cancelled row: flip it back to QUEUED (insert would be ignored).
+            downloadDao.requeueFailed(normalizedUrl, System.currentTimeMillis())
+            enqueueQueuedChaptersForManga(mangaId)
+            return
+        }
 
         val localDir = buildLocalDir(mangaId, chapter)
         val entity = DownloadEntity(
@@ -71,17 +77,23 @@ class DownloadRepositoryImpl @Inject constructor(
         mangaCoverUrl: String,
         chapters: List<Chapter>,
     ) {
-        // Filter to chapters that actually need downloading
-        val toDownload = chapters.filter { chapter ->
+        // Insert new chapters as QUEUED and re-queue FAILED / cancelled ones, all up front so
+        // the UI reflects them at once. Queued / downloading / completed rows are left alone.
+        val now = System.currentTimeMillis()
+        var anyQueued = false
+        chapters.forEach { chapter ->
             val normalized = chapter.url.trimEnd('/')
             val existing = downloadDao.getByChapterUrl(normalized)
-            existing == null || existing.status == DownloadStatus.FAILED
-        }
-        if (toDownload.isEmpty()) return
-
-        // Insert all as QUEUED immediately so the UI reflects them all at once
-        toDownload.forEach { chapter ->
-            val normalized = chapter.url.trimEnd('/')
+            when {
+                existing == null -> Unit
+                existing.status == DownloadStatus.FAILED -> {
+                    downloadDao.requeueFailed(normalized, now)
+                    anyQueued = true
+                    return@forEach
+                }
+                else -> return@forEach
+            }
+            anyQueued = true
             val localDir = buildLocalDir(mangaId, chapter)
             downloadDao.insert(
                 DownloadEntity(
@@ -95,29 +107,36 @@ class DownloadRepositoryImpl @Inject constructor(
                     chapterNumber = chapter.number,
                     status = DownloadStatus.QUEUED,
                     localDir = localDir,
-                    queuedAt = System.currentTimeMillis(),
+                    queuedAt = now,
                 )
             )
         }
+        if (!anyQueued) return
 
         enqueueQueuedChaptersForManga(mangaId)
     }
 
     override suspend fun cancelDownload(chapterUrl: String) {
         val normalized = chapterUrl.trimEnd('/')
-        workManager.cancelUniqueWork(workTag(normalized))
+        // Mark the row first: the cancelled worker's finally-block refills free slots from the
+        // QUEUED rows, and the worker itself stops as soon as it sees its row is no longer active.
         downloadDao.updateStatus(normalized, DownloadStatus.FAILED)
+        workManager.cancelUniqueWork(workTag(normalized))
+        downloadDao.getByChapterUrl(normalized)?.let { scheduleNextForManga(it.mangaId) }
     }
 
     override suspend fun cancelAllDownloads(mangaId: String) {
-        workManager.cancelUniqueWork("manga_dl_${mangaId.hashCode()}")
+        // Snapshot, then mark FAILED *before* cancelling workers. Cancelling first let a dying
+        // worker's finally-block (scheduleNextForManga) pick up still-QUEUED rows and start
+        // fresh workers that kept running after "Cancel All".
         val active = downloadDao.getActiveForManga(mangaId)
-        active.forEach { entity -> workManager.cancelUniqueWork(workTag(entity.chapterUrl)) }
         downloadDao.cancelAllActive(mangaId)
+        workManager.cancelUniqueWork("manga_dl_${mangaId.hashCode()}")
+        active.forEach { entity -> workManager.cancelUniqueWork(workTag(entity.chapterUrl)) }
     }
 
     override suspend fun retryDownload(entity: DownloadEntity) {
-        downloadDao.updateStatus(entity.chapterUrl, DownloadStatus.QUEUED)
+        downloadDao.requeueFailed(entity.chapterUrl, System.currentTimeMillis())
         enqueueQueuedChaptersForManga(entity.mangaId)
     }
 
@@ -147,6 +166,22 @@ class DownloadRepositoryImpl @Inject constructor(
         if (entity.status != DownloadStatus.COMPLETED) return null
         val dir = File(entity.localDir)
         if (!dir.exists()) return null
+        // Novel chapters are stored as text (see ChapterDownloadWorker.NOVEL_FILE).
+        val novelFile = File(dir, ChapterDownloadWorker.NOVEL_FILE)
+        if (novelFile.exists()) {
+            return novelFile.readLines()
+                .filter { it.isNotBlank() }
+                .mapIndexed { index, line ->
+                    val isHeading = line.startsWith(ChapterDownloadWorker.NOVEL_HEADING_PREFIX)
+                    Page(
+                        index = index,
+                        imageUrl = "",
+                        text = if (isHeading) line.removePrefix(ChapterDownloadWorker.NOVEL_HEADING_PREFIX) else line,
+                        isHeading = isHeading,
+                    )
+                }
+                .takeIf { it.isNotEmpty() }
+        }
         return dir.listFiles()
             ?.filter { it.extension == "jpg" }
             ?.sortedBy { it.nameWithoutExtension.toIntOrNull() ?: 0 }

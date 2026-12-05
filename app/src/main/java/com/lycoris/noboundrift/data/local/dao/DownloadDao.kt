@@ -48,6 +48,13 @@ interface DownloadDao {
     @Query("SELECT COUNT(*) FROM downloads WHERE mangaId = :mangaId AND status = 'DOWNLOADING'")
     suspend fun getDownloadingCountForManga(mangaId: String): Int
 
+    /**
+     * Puts a FAILED (or cancelled) row back in the queue with its progress reset.
+     * Needed because [insert] uses IGNORE and would silently leave an existing FAILED row as-is.
+     */
+    @Query("UPDATE downloads SET status = 'QUEUED', totalPages = 0, downloadedPages = 0, queuedAt = :queuedAt WHERE chapterUrl = :chapterUrl AND status = 'FAILED'")
+    suspend fun requeueFailed(chapterUrl: String, queuedAt: Long)
+
     @Query("UPDATE downloads SET status = 'FAILED' WHERE mangaId = :mangaId AND (status = 'QUEUED' OR status = 'DOWNLOADING')")
     suspend fun cancelAllActive(mangaId: String)
 }

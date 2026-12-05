@@ -7,6 +7,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.lycoris.noboundrift.data.download.DownloadNotifier
 import com.lycoris.noboundrift.data.local.CachePreferences
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,14 @@ class NoBoundRiftApp : Application(), ImageLoaderFactory, Configuration.Provider
     // Injected to supply a Hilt-aware worker factory; WorkManager's default
     // initializer is disabled in AndroidManifest.xml so this factory is used instead.
     @Inject lateinit var workerFactory: HiltWorkerFactory
+
+    @Inject lateinit var downloadNotifier: DownloadNotifier
+
+    override fun onCreate() {
+        super.onCreate() // Hilt field injection happens here
+        // Watches the downloads table and drives the progress / completion notifications.
+        downloadNotifier.start()
+    }
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()

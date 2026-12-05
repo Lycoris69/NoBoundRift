@@ -1,11 +1,16 @@
 package com.lycoris.noboundrift
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
@@ -43,9 +48,20 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var appearancePreferences: AppearancePreferences
     @Inject lateinit var updateChecker: UpdateChecker
 
+    // Download progress / completion notifications need this on Android 13+. The result is not
+    // needed: downloads work either way, only the notifications are hidden when denied.
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         setContent {
             val appTheme by appearancePreferences.observeAppTheme()
                 .collectAsState(initial = appearancePreferences.getAppTheme())

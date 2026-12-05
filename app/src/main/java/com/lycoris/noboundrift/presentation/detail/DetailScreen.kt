@@ -178,8 +178,7 @@ fun DetailScreen(
                         lastReadChapterUrl = state.lastReadChapterUrl,
                         availableLanguages = state.availableLanguages,
                         selectedLanguage = state.selectedLanguage,
-                        selectedTab = if (viewModel.isNovelSource) DetailTab.CHAPTERS else state.selectedTab,
-                        supportsDownloads = !viewModel.isNovelSource,
+                        selectedTab = state.selectedTab,
                         downloads = state.downloads,
                         onTabSelect = viewModel::setTab,
                         onToggleOrder = viewModel::toggleChapterOrder,
@@ -658,7 +657,9 @@ private fun DownloadChapterRow(
             )
             val statusText = when (entity?.status) {
                 DownloadStatus.QUEUED -> "Queued"
-                DownloadStatus.DOWNLOADING -> "${entity.downloadedPages} / ${entity.totalPages} pages"
+                DownloadStatus.DOWNLOADING ->
+                    // Novel chapters are a single text file (totalPages = 1) — no page counter.
+                    if (entity.totalPages > 1) "${entity.downloadedPages} / ${entity.totalPages} pages" else "Downloading…"
                 DownloadStatus.COMPLETED -> "Downloaded"
                 DownloadStatus.FAILED -> "Failed"
                 null -> ""
