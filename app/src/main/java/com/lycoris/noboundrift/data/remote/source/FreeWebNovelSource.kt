@@ -9,7 +9,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -61,7 +63,7 @@ class FreeWebNovelSource @Inject constructor(
         // The site answers HTTP 429 when hit with many requests at once (seen on page 17 of a
         // 17-page chapter list) — keep concurrency low and retry with backoff.
         const val CHAPTER_PAGE_CONCURRENCY = 2
-        const val MAX_ATTEMPTS = 4
+        const val MAX_ATTEMPTS = 6
         val CHAPTER_NUMBER_REGEX = Regex("chapter[-_ ]*(\\d+)(?:[-.](\\d+))?", RegexOption.IGNORE_CASE)
         val ORDER_STYLE_REGEX = Regex("(?:^|;)\\s*order\\s*:\\s*(\\d+)", RegexOption.IGNORE_CASE)
     }
@@ -245,21 +247,71 @@ class FreeWebNovelSource @Inject constructor(
     // Helpers
     // ---------------------------------------------------------------------------
 
-    /** [getDocument] with linear backoff; the site rate-limits (HTTP 429) bursts of requests. */
+    /**
+     * [getDocument] behind the shared [RateLimiter], retrying rate-limit (429), 5xx and network
+     * failures. A 429 pauses *all* requests to the site (reader, chapter list and every download
+     * worker share this source instance), instead of each caller hammering it independently.
+     */
     private suspend fun getDocumentWithRetry(url: String): Document {
         var attempt = 0
         while (true) {
+            RateLimiter.acquire()
             try {
                 return getDocument(url)
             } catch (e: IllegalStateException) {
-                // Only HTTP-status failures are retried; 404 etc. will not get better.
-                val retriable = e.message?.let { it.contains("HTTP 429") || it.contains("HTTP 5") } == true
-                if (!retriable || ++attempt >= MAX_ATTEMPTS) throw e
-                delay(700L * attempt)
+                val message = e.message.orEmpty()
+                val rateLimited = message.contains("HTTP 429")
+                // Only rate-limit / server errors are retried; 404 etc. will not get better.
+                if (!rateLimited && !message.contains("HTTP 5")) throw e
+                if (++attempt >= MAX_ATTEMPTS) throw e
+                if (rateLimited) RateLimiter.onRateLimited() else delay(1000L * attempt)
             } catch (e: java.io.IOException) {
                 if (++attempt >= MAX_ATTEMPTS) throw e
-                delay(700L * attempt)
+                delay(1000L * attempt)
             }
+        }
+    }
+
+    /**
+     * Process-wide token bucket for freewebnovel.com. Measured 2026-12-06: the site lets a burst of
+     * ~15–17 requests through, then answers 429 for ~2–5 s; a steady 1 request/s never got a 429
+     * (40/40). So: burst of [CAPACITY], refill one token per [REFILL_MS], and a global
+     * [COOLDOWN_MS] pause after any 429. Waiters queue on the mutex, so ordering stays fair.
+     */
+    private object RateLimiter {
+        private const val CAPACITY = 8.0
+        private const val REFILL_MS = 1000.0
+        private const val COOLDOWN_MS = 5000L
+
+        private val mutex = Mutex()
+        private var tokens = CAPACITY
+        private var lastRefillMs = nowMs()
+        @Volatile private var blockedUntilMs = 0L
+
+        private fun nowMs() = System.nanoTime() / 1_000_000
+
+        suspend fun acquire() = mutex.withLock {
+            while (true) {
+                val now = nowMs()
+                val blockedFor = blockedUntilMs - now
+                if (blockedFor > 0) {
+                    delay(blockedFor)
+                    continue
+                }
+                tokens = (tokens + (now - lastRefillMs) / REFILL_MS).coerceAtMost(CAPACITY)
+                lastRefillMs = now
+                if (tokens >= 1.0) {
+                    tokens -= 1.0
+                    return@withLock
+                }
+                delay(((1.0 - tokens) * REFILL_MS).toLong().coerceAtLeast(1L))
+            }
+        }
+
+        fun onRateLimited() {
+            blockedUntilMs = maxOf(blockedUntilMs, nowMs() + COOLDOWN_MS)
+            // Drain the burst allowance so traffic resumes at the steady rate after the pause.
+            tokens = 0.0
         }
     }
 
