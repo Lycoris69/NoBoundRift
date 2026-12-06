@@ -22,6 +22,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -32,9 +35,11 @@ import javax.inject.Singleton
  *
  * - One **progress** notification ([PROGRESS_ID]) aggregates every chapter of the current
  *   "batch" (all chapters seen QUEUED/DOWNLOADING since downloads last went idle), across all
- *   manga. It doubles as the foreground-service notification: each [ChapterDownloadWorker]
- *   calls `setForeground(foregroundInfo())` with this same id, so downloads keep running when
- *   the app is in the background and there is only ever one notification.
+ *   manga. It doubles as the foreground-service notification, held by the single
+ *   [DownloadForegroundWorker] for the whole batch. Chapter workers must NOT call
+ *   `setForeground` themselves: WorkManager keeps each worker's last ForegroundInfo and
+ *   re-posts another worker's (stale) one whenever a worker finishes, which made the
+ *   "done/total" count jump backwards.
  * - When no chapter is QUEUED/DOWNLOADING any more, the progress notification is removed and a
  *   **completion** notification ([DONE_ID]) is posted (only if something actually downloaded).
  *
@@ -64,8 +69,10 @@ class DownloadNotifier @Inject constructor(
     // Only touched from the single collector coroutine.
     private val batch = LinkedHashSet<String>()
 
-    // Last progress notification built; read by workers (any thread) for setForeground().
-    @Volatile private var latestProgress: Notification? = null
+    // Current progress notification, or null when no batch is active. Observed by
+    // DownloadForegroundWorker to keep the foreground-service notification current.
+    private val _progress = MutableStateFlow<Notification?>(null)
+    val progress: StateFlow<Notification?> = _progress.asStateFlow()
 
     private var started = false
 
@@ -81,15 +88,18 @@ class DownloadNotifier @Inject constructor(
         }
     }
 
-    /** Foreground info for workers: the current aggregated progress notification. */
-    fun foregroundInfo(): ForegroundInfo {
-        val notification = latestProgress ?: buildProgress(emptyList(), 0, 0, 0f)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    /** Foreground info for the current aggregated progress notification (or [notification]). */
+    fun foregroundInfo(notification: Notification? = null): ForegroundInfo {
+        val n = notification ?: _progress.value ?: buildProgress(emptyList(), 0, 0, 0f)
+        return foregroundInfoFor(n)
+    }
+
+    private fun foregroundInfoFor(notification: Notification): ForegroundInfo =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(PROGRESS_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
             ForegroundInfo(PROGRESS_ID, notification)
         }
-    }
 
     private fun onDownloadsChanged(all: List<DownloadEntity>) {
         val byUrl = all.associateBy { it.chapterUrl }
@@ -100,7 +110,7 @@ class DownloadNotifier @Inject constructor(
             val completed = batch.count { byUrl[it]?.status == DownloadStatus.COMPLETED }
             val notCompleted = batch.size - completed
             batch.clear()
-            latestProgress = null
+            _progress.value = null
             notificationManager.cancel(PROGRESS_ID)
             if (completed > 0) postDone(completed, notCompleted)
             return
@@ -127,7 +137,7 @@ class DownloadNotifier @Inject constructor(
         }
         val downloading = active.filter { it.status == DownloadStatus.DOWNLOADING }
         val notification = buildProgress(downloading, finished, batch.size, units / batch.size)
-        latestProgress = notification
+        _progress.value = notification
         if (canPostNotifications()) notificationManager.notify(PROGRESS_ID, notification)
     }
 

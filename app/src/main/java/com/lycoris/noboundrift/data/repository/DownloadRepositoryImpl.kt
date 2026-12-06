@@ -8,6 +8,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.lycoris.noboundrift.data.download.ChapterDownloadWorker
+import com.lycoris.noboundrift.data.download.DownloadForegroundWorker
 import com.lycoris.noboundrift.data.local.DownloadPreferences
 import com.lycoris.noboundrift.data.local.dao.DownloadDao
 import com.lycoris.noboundrift.data.local.entity.DownloadEntity
@@ -46,6 +47,7 @@ class DownloadRepositoryImpl @Inject constructor(
             // FAILED / cancelled row: flip it back to QUEUED (insert would be ignored).
             downloadDao.requeueFailed(normalizedUrl, System.currentTimeMillis())
             enqueueQueuedChaptersForManga(mangaId)
+            DownloadForegroundWorker.start(context)
             return
         }
 
@@ -67,6 +69,7 @@ class DownloadRepositoryImpl @Inject constructor(
         // Enqueue all QUEUED chapters for this manga so orphaned entries from a previously
         // broken chain also get workers. KEEP policy means live workers are untouched.
         enqueueQueuedChaptersForManga(mangaId)
+        DownloadForegroundWorker.start(context)
     }
 
     override suspend fun queueAllChapters(
@@ -114,6 +117,7 @@ class DownloadRepositoryImpl @Inject constructor(
         if (!anyQueued) return
 
         enqueueQueuedChaptersForManga(mangaId)
+        DownloadForegroundWorker.start(context)
     }
 
     override suspend fun cancelDownload(chapterUrl: String) {
@@ -138,6 +142,7 @@ class DownloadRepositoryImpl @Inject constructor(
     override suspend fun retryDownload(entity: DownloadEntity) {
         downloadDao.requeueFailed(entity.chapterUrl, System.currentTimeMillis())
         enqueueQueuedChaptersForManga(entity.mangaId)
+        DownloadForegroundWorker.start(context)
     }
 
     override suspend fun deleteDownload(chapterUrl: String) {

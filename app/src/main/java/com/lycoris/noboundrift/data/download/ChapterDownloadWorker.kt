@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
-import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.lycoris.noboundrift.data.local.dao.DownloadDao
 import com.lycoris.noboundrift.data.local.entity.DownloadStatus
@@ -28,7 +27,6 @@ class ChapterDownloadWorker @AssistedInject constructor(
     private val downloadDao: DownloadDao,
     private val okHttpClient: OkHttpClient,
     private val downloadRepository: DownloadRepository,
-    private val downloadNotifier: DownloadNotifier,
 ) : CoroutineWorker(context, params) {
 
     companion object {
@@ -48,8 +46,6 @@ class ChapterDownloadWorker @AssistedInject constructor(
     /** Thrown internally when the row was cancelled/deleted while this worker was running. */
     private class StoppedByUser : Exception()
 
-    override suspend fun getForegroundInfo(): ForegroundInfo = downloadNotifier.foregroundInfo()
-
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val sourceId = inputData.getLong(KEY_SOURCE_ID, -1L)
         val chapterUrl = inputData.getString(KEY_CHAPTER_URL) ?: return@withContext Result.success()
@@ -63,14 +59,8 @@ class ChapterDownloadWorker @AssistedInject constructor(
             return@withContext Result.success()
         }
 
-        // Run as a foreground service so downloads continue while the app is in the background.
-        // Starting a foreground service can be refused when the app is backgrounded (Android 12+);
-        // the download then still runs as ordinary background work.
-        try {
-            setForeground(downloadNotifier.foregroundInfo())
-        } catch (e: IllegalStateException) {
-            Log.w(TAG, "Could not promote download to foreground", e)
-        }
+        // No setForeground() here: DownloadForegroundWorker holds the foreground service for the
+        // whole batch (see DownloadNotifier for why per-chapter foreground info misbehaves).
 
         downloadDao.updateStatus(chapterUrl, DownloadStatus.DOWNLOADING)
 
