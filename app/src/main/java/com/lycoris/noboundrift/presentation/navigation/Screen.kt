@@ -40,6 +40,7 @@ sealed class Screen(val route: String) {
     data object SettingsDownloads : Screen("settings/downloads")
     data object SettingsNavigation : Screen("settings/navigation_prefs")
     data object SettingsAccessibility : Screen("settings/accessibility")
+    data object SettingsBackup : Screen("settings/backup")
 }
 
 fun String.encodeForNav(): String = java.net.URLEncoder.encode(this, "UTF-8").replace("+", "%20")

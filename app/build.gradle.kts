@@ -7,6 +7,18 @@ plugins {
 }
 
 android {
+    testOptions {
+        // Robolectric needs the merged manifest/resources for application tests.
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // Robolectric reflects into JDK internals (e.g. FileDescriptor.fd for file Uris).
+            it.jvmArgs(
+                "--add-opens=java.base/java.io=ALL-UNNAMED",
+                "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                "--add-opens=java.base/java.util=ALL-UNNAMED",
+            )
+        }
+    }
     namespace = "com.lycoris.noboundrift"
     compileSdk = 35
 
@@ -14,8 +26,8 @@ android {
         applicationId = "com.lycoris.noboundrift"
         minSdk = 26
         targetSdk = 35
-        versionCode = 100
-        versionName = "2.9.1"
+        versionCode = 101
+        versionName = "2.10.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -121,6 +133,10 @@ dependencies {
     // Unit tests
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Robolectric: real Android SQLite / Room / SharedPreferences / files on the JVM (backup tests)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.workmanager.testing)
 
     // Instrumented tests
     androidTestImplementation(libs.androidx.junit.ext)

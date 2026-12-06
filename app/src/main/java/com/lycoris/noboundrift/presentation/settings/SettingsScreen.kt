@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
@@ -42,6 +43,7 @@ fun SettingsScreen(
     onNavigateToDownloads: () -> Unit,
     onNavigateToNavigation: () -> Unit,
     onNavigateToAccessibility: () -> Unit,
+    onNavigateToBackup: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -102,6 +104,13 @@ fun SettingsScreen(
                 title = "Accessibility",
                 subtitle = if (uiState.hapticFeedback) "Haptics on" else "Haptics off",
                 onClick = onNavigateToAccessibility,
+            )
+            InsetDivider()
+            SectionEntry(
+                icon = Icons.Default.Backup,
+                title = "Backup & restore",
+                subtitle = "Save library, progress, settings and downloads to a file",
+                onClick = onNavigateToBackup,
             )
         }
     }

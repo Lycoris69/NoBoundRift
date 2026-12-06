@@ -35,6 +35,7 @@ import com.lycoris.noboundrift.presentation.settings.SettingsBrowseScreen
 import com.lycoris.noboundrift.presentation.settings.SettingsDownloadsScreen
 import com.lycoris.noboundrift.presentation.settings.SettingsLibraryScreen
 import com.lycoris.noboundrift.presentation.settings.SettingsAccessibilityScreen
+import com.lycoris.noboundrift.presentation.settings.SettingsBackupScreen
 import com.lycoris.noboundrift.presentation.settings.SettingsNavigationScreen
 import com.lycoris.noboundrift.presentation.settings.SettingsReaderScreen
 import com.lycoris.noboundrift.presentation.settings.SettingsScreen
@@ -230,6 +231,7 @@ fun NoBoundRiftNavHost(
                     onNavigateToDownloads = { navController.navigate(Screen.SettingsDownloads.route) },
                     onNavigateToNavigation = { navController.navigate(Screen.SettingsNavigation.route) },
                     onNavigateToAccessibility = { navController.navigate(Screen.SettingsAccessibility.route) },
+                    onNavigateToBackup = { navController.navigate(Screen.SettingsBackup.route) },
                 )
             }
             composable(Screen.SettingsAppearance.route) {
@@ -252,6 +254,9 @@ fun NoBoundRiftNavHost(
             }
             composable(Screen.SettingsAccessibility.route) {
                 SettingsAccessibilityScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Screen.SettingsBackup.route) {
+                SettingsBackupScreen(onBack = { navController.popBackStack() })
             }
         }
     }
