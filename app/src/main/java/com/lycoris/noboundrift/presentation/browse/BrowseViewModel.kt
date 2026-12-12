@@ -316,7 +316,12 @@ class BrowseViewModel @Inject constructor(
                     // Some sources sit behind a Cloudflare JS challenge — OkHttp has no JS
                     // engine so it is silently dropped. Signal the UI to open the WebView
                     // bypass dialog so the user can solve the challenge once per session.
-                    val cfInfo = if (isTimeout) cfInfoForSource(sourceId) else null
+                    // Some sites (Mgeko) answer the challenge page immediately with HTTP 403/503
+                    // instead of stalling, so those count as a Cloudflare block too.
+                    val isCfStatus = throwable.message?.let {
+                        it.startsWith("HTTP 403") || it.startsWith("HTTP 503")
+                    } == true
+                    val cfInfo = if (isTimeout || isCfStatus) cfInfoForSource(sourceId) else null
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -401,6 +406,7 @@ class BrowseViewModel @Inject constructor(
     private fun cfInfoForSource(sourceId: Long): Pair<String, String>? = when (sourceId) {
         3L -> "https://manhwaz.com" to "manhwaz.com"          // ManhwazSource
         6L -> "https://manhuatop.org" to "manhuatop.org"      // ManhuaTopSource
+        7L -> "https://www.mgeko.cc" to "www.mgeko.cc"        // MgekoSource (CF since Dec 2026)
         9L -> "https://manhwatop.com" to "manhwatop.com"      // ManhwaTopSource
         else -> null
     }
