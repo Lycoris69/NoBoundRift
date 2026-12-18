@@ -76,12 +76,16 @@ object NetworkClient {
         }
     }
 
+    // MangaDex (API, covers and at-home page servers) rejects browser User-Agents.
+    internal fun userAgentFor(host: String): String =
+        if (host.endsWith("mangadex.org") || host.endsWith("mangadex.network")) "NoBoundRift" else USER_AGENT
+
     fun build(enableLogging: Boolean = false): OkHttpClient {
         return OkHttpClient.Builder()
             .cookieJar(cookieJar)
             .addInterceptor { chain ->
                 val request = chain.request().newBuilder()
-                    .header("User-Agent", USER_AGENT)
+                    .header("User-Agent", userAgentFor(chain.request().url.host))
                     .build()
                 chain.proceed(request)
             }

@@ -86,20 +86,23 @@ fun LibraryScreen(
     var showPurgeDialog by remember { mutableStateOf(false) }
 
     // Confirm dialog — shown before bulk-removing offline source entries.
-    val offlineCount = remember(uiState.manga) { uiState.manga.count { it.sourceId == 3L } }
+    val offlineManga = remember(uiState.manga) { uiState.manga.filter { it.sourceId in uiState.unreachableSources } }
+    val offlineCount = offlineManga.size
+    val offlineSourceIds = offlineManga.map { it.sourceId }.distinct()
+    val offlineNames = offlineSourceIds.mapNotNull { uiState.unreachableSources[it] }.joinToString()
     if (showPurgeDialog) {
         AlertDialog(
             onDismissRequest = { showPurgeDialog = false },
-            title = { Text("Remove Manhwaz manga?") },
+            title = { Text("Remove $offlineNames manga?") },
             text = {
                 Text(
-                    "$offlineCount manga from Manhwaz (now offline) will be removed from your " +
+                    "$offlineCount manga from $offlineNames (unreachable) will be removed from your " +
                         "library. Your read progress is kept. This cannot be undone."
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.purgeSource(3L)
+                    offlineSourceIds.forEach(viewModel::purgeSource)
                     showPurgeDialog = false
                 }) { Text("Remove all", color = MaterialTheme.colorScheme.error) }
             },
@@ -120,7 +123,7 @@ fun LibraryScreen(
             }
         }
 
-        // Offline-source warning banner — visible whenever Manhwaz entries remain in the library.
+        // Warning banner — visible while the library has entries from an unreachable source.
         if (offlineCount > 0 && uiState.selectedTab == LibraryTab.LIBRARY) {
             Row(
                 modifier = Modifier
@@ -137,7 +140,7 @@ fun LibraryScreen(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = "$offlineCount Manhwaz manga (source offline)",
+                    text = "$offlineCount $offlineNames manga (source unreachable)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.weight(1f),
@@ -166,6 +169,7 @@ fun LibraryScreen(
                 DownloadsTab(
                     groups = uiState.downloadGroups,
                     readChapterUrls = uiState.readChapterUrls,
+                    unreachableSources = uiState.unreachableSources.keys,
                     onMangaClick = onMangaClick,
                     onChapterClick = onChapterClick,
                     onCancelDownload = viewModel::cancelDownload,
@@ -264,7 +268,7 @@ private fun LibraryGrid(
                 blurred = uiState.blurCovers,
                 cornerRadius = if (uiState.roundedCovers) 8.dp else 0.dp,
                 onRatingClick = { ratingTarget = preview },
-                allowNetwork = preview.sourceId != 3L,
+                allowNetwork = preview.sourceId !in uiState.unreachableSources,
                 modifier = Modifier
                     .animateItem()
                     .zIndex(if (isDragging) 1f else 0f)
@@ -372,7 +376,7 @@ private fun LibraryList(
                 Box {
                     val listContext = LocalContext.current
                     AsyncImage(
-                        model = if (preview.sourceId != 3L) preview.coverUrl else
+                        model = if (preview.sourceId !in uiState.unreachableSources) preview.coverUrl else
                             ImageRequest.Builder(listContext)
                                 .data(preview.coverUrl)
                                 .networkCachePolicy(CachePolicy.DISABLED)
@@ -447,6 +451,7 @@ private fun LibraryList(
 private fun DownloadsTab(
     groups: List<MangaDownloadGroup>,
     readChapterUrls: Set<String>,
+    unreachableSources: Set<Long>,
     onMangaClick: (MangaPreview) -> Unit,
     onChapterClick: (sourceId: Long, mangaId: String, chapterUrl: String, mangaTitle: String) -> Unit,
     onCancelDownload: (String) -> Unit,
@@ -474,6 +479,7 @@ private fun DownloadsTab(
                 MangaDownloadGroupCard(
                     group = group,
                     readChapterUrls = readChapterUrls,
+                    unreachableSources = unreachableSources,
                     onCancelDownload = onCancelDownload,
                     onRetryDownload = onRetryDownload,
                     onDeleteDownload = onDeleteDownload,
@@ -502,6 +508,7 @@ private fun DownloadsTab(
 private fun MangaDownloadGroupCard(
     group: MangaDownloadGroup,
     readChapterUrls: Set<String>,
+    unreachableSources: Set<Long>,
     onCancelDownload: (String) -> Unit,
     onRetryDownload: (DownloadEntity) -> Unit,
     onDeleteDownload: (String) -> Unit,
@@ -525,7 +532,7 @@ private fun MangaDownloadGroupCard(
         ) {
             val dlContext = LocalContext.current
             AsyncImage(
-                model = if (group.sourceId != 3L) group.mangaCoverUrl else
+                model = if (group.sourceId !in unreachableSources) group.mangaCoverUrl else
                     ImageRequest.Builder(dlContext)
                         .data(group.mangaCoverUrl)
                         .networkCachePolicy(CachePolicy.DISABLED)

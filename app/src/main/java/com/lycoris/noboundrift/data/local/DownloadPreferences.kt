@@ -1,10 +1,7 @@
 package com.lycoris.noboundrift.data.local
 
 import android.content.SharedPreferences
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,14 +20,7 @@ class DownloadPreferences @Inject constructor(private val prefs: SharedPreferenc
         prefs.edit().putInt(KEY_CONCURRENCY, value.coerceIn(1, 20)).apply()
     }
 
-    fun observeConcurrency(): Flow<Int> = callbackFlow {
-        trySend(getConcurrency())
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_CONCURRENCY) trySend(getConcurrency())
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observeConcurrency(): Flow<Int> = prefs.observe(KEY_CONCURRENCY) { getConcurrency() }
 
     // ── Wi-Fi only ────────────────────────────────────────────────────────────
 
@@ -40,12 +30,5 @@ class DownloadPreferences @Inject constructor(private val prefs: SharedPreferenc
         prefs.edit().putBoolean(KEY_WIFI_ONLY, enabled).apply()
     }
 
-    fun observeWifiOnly(): Flow<Boolean> = callbackFlow {
-        trySend(isWifiOnly())
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_WIFI_ONLY) trySend(isWifiOnly())
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observeWifiOnly(): Flow<Boolean> = prefs.observe(KEY_WIFI_ONLY) { isWifiOnly() }
 }

@@ -76,6 +76,10 @@ class DetailViewModel @Inject constructor(
     private val sourceManager: SourceManager,
 ) : ViewModel() {
 
+    private companion object {
+        const val MANGADEX_ID = 5L
+    }
+
     private val initialSourceId: Long = checkNotNull(savedStateHandle[Screen.Detail.ARG_SOURCE_ID])
     private val initialMangaUrl: String =
         checkNotNull(savedStateHandle.get<String>(Screen.Detail.ARG_URL)).decodeFromNav()
@@ -93,18 +97,19 @@ class DetailViewModel @Inject constructor(
     val isNovelSource: Boolean
         get() = runCatching { sourceManager.getSource(activeSourceId).isNovel }.getOrDefault(false)
 
-    /** True when the active source is permanently unreachable — skip the network entirely. */
-    val isSourceOffline: Boolean get() = activeSourceId == 3L
+    /** True when this build has the active source gated off — skip the network entirely. */
+    val isSourceOffline: Boolean get() = sourceManager.isDisabled(activeSourceId)
 
-    /**
-     * Sources available as switch targets: all registered sources except the current one
-     * and any permanently offline source (Manhwaz, id=3).
-     */
+    /** Sources available as switch targets: enabled ones of the same type, except the current. */
     val switchSources: List<Pair<Long, String>>
         get() = sourceManager.getAllSources()
-            .filter { it.id != activeSourceId && it.id != 3L && it.isNovel == isNovelSource }
+            .filter { it.id != activeSourceId && it.isNovel == isNovelSource }
             .sortedBy { it.name }
             .map { it.id to it.name }
+
+    /** Where to send the user when the active source is unreachable: MangaDex if it fits. */
+    val migrateTarget: Pair<Long, String>?
+        get() = switchSources.let { targets -> targets.find { it.first == MANGADEX_ID } ?: targets.firstOrNull() }
 
     private val _uiState = MutableStateFlow<DetailUiState>(DetailUiState.Loading)
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
@@ -260,9 +265,10 @@ class DetailViewModel @Inject constructor(
         observersJob?.cancel()
         loadJob = viewModelScope.launch {
             _uiState.value = DetailUiState.Loading
-            // Dead source: skip the DNS lookup entirely to avoid a 10–30 s timeout.
+            // Gated-off source: skip the network (avoids a 10–30 s timeout) and go straight
+            // to the downloaded chapters.
             if (isSourceOffline) {
-                _uiState.value = DetailUiState.Error("Manhwaz is no longer reachable.")
+                showDownloadsOr("$sourceName is unreachable")
                 return@launch
             }
             getMangaDetail(sourceId = activeSourceId, url = activeMangaUrl)
@@ -295,39 +301,42 @@ class DetailViewModel @Inject constructor(
                 }
                 .onFailure { throwable ->
                     if (throwable is CancellationException) throw throwable
-                    val offlineChapters = getDownloads.forMangaUrl(activeMangaUrl)
-                    if (offlineChapters.isNotEmpty()) {
-                        val first = offlineChapters.first()
-                        val offlineManga = Manga(
-                            id = first.mangaId,
-                            title = first.mangaTitle,
-                            coverUrl = first.mangaCoverUrl,
-                            synopsis = "",
-                            genres = emptyList(),
-                            status = MangaStatus.UNKNOWN,
-                            sourceId = first.sourceId,
-                            url = first.mangaUrl,
-                            chapters = offlineChapters.map { entity ->
-                                Chapter(
-                                    id = entity.chapterUrl,
-                                    mangaId = entity.mangaId,
-                                    title = entity.chapterTitle,
-                                    number = entity.chapterNumber,
-                                    url = entity.chapterUrl,
-                                )
-                            },
-                        )
-                        _uiState.value = DetailUiState.Success(
-                            manga = offlineManga,
-                            isLoadingChapters = false,
-                        )
-                        startObservers(first.mangaId)
-                    } else {
-                        _uiState.value = DetailUiState.Error(
-                            throwable.message ?: "Failed to load manga details"
-                        )
-                    }
+                    showDownloadsOr(throwable.message ?: "Failed to load manga details")
                 }
+        }
+    }
+
+    /** Offline fallback: shows the downloaded chapters of this manga, else [error]. */
+    private suspend fun showDownloadsOr(error: String) {
+        val offlineChapters = getDownloads.forMangaUrl(activeMangaUrl)
+        if (offlineChapters.isNotEmpty()) {
+            val first = offlineChapters.first()
+            val offlineManga = Manga(
+                id = first.mangaId,
+                title = first.mangaTitle,
+                coverUrl = first.mangaCoverUrl,
+                synopsis = "",
+                genres = emptyList(),
+                status = MangaStatus.UNKNOWN,
+                sourceId = first.sourceId,
+                url = first.mangaUrl,
+                chapters = offlineChapters.map { entity ->
+                    Chapter(
+                        id = entity.chapterUrl,
+                        mangaId = entity.mangaId,
+                        title = entity.chapterTitle,
+                        number = entity.chapterNumber,
+                        url = entity.chapterUrl,
+                    )
+                },
+            )
+            _uiState.value = DetailUiState.Success(
+                manga = offlineManga,
+                isLoadingChapters = false,
+            )
+            startObservers(first.mangaId)
+        } else {
+            _uiState.value = DetailUiState.Error(error)
         }
     }
 

@@ -32,12 +32,7 @@ class MangaDexSource @Inject constructor(
             .url(url)
             .header("Accept", "application/json")
             .build()
-        okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code} from $url")
-            val body = response.body?.string()
-                ?: throw IllegalStateException("Empty response body from $url")
-            return JSONObject(body)
-        }
+        return JSONObject(fetch(request))
     }
 
     override suspend fun fetchMangaList(page: Int, query: String): List<MangaPreview> =
@@ -73,12 +68,7 @@ class MangaDexSource @Inject constructor(
         val attrs = obj.getJSONObject("attributes")
 
         val title = firstStringValue(attrs.getJSONObject("title"))
-        val coverFileName = findCoverFileName(obj.getJSONArray("relationships"))
-        val coverUrl = if (coverFileName != null) {
-            "https://uploads.mangadex.org/covers/$uuid/$coverFileName.256.jpg"
-        } else {
-            ""
-        }
+        val coverUrl = coverUrl(uuid, obj.getJSONArray("relationships"))
 
         val updatedAt = attrs.optString("updatedAt", "")
         val latestChapterAt = if (updatedAt.isNotBlank()) {
@@ -99,7 +89,7 @@ class MangaDexSource @Inject constructor(
 
     override suspend fun fetchMangaDetail(url: String): Manga =
         withContext(Dispatchers.IO) {
-            val uuid = url.trimEnd('/').substringAfterLast('/')
+            val uuid = slug(url)
             val data = getJson("$apiBase/manga/$uuid?includes[]=cover_art").getJSONObject("data")
             val attrs = data.getJSONObject("attributes")
 
@@ -108,12 +98,7 @@ class MangaDexSource @Inject constructor(
             val descriptionObj = attrs.optJSONObject("description")
             val synopsis = if (descriptionObj != null) firstStringValue(descriptionObj) else ""
 
-            val coverFileName = findCoverFileName(data.getJSONArray("relationships"))
-            val coverUrl = if (coverFileName != null) {
-                "https://uploads.mangadex.org/covers/$uuid/$coverFileName.256.jpg"
-            } else {
-                ""
-            }
+            val coverUrl = coverUrl(uuid, data.getJSONArray("relationships"))
 
             val status = when (attrs.optString("status", "").lowercase()) {
                 "ongoing" -> MangaStatus.ONGOING
@@ -151,7 +136,7 @@ class MangaDexSource @Inject constructor(
 
     override suspend fun fetchChapterList(mangaUrl: String): List<Chapter> =
         withContext(Dispatchers.IO) {
-            val mangaId = mangaUrl.trimEnd('/').substringAfterLast('/')
+            val mangaId = slug(mangaUrl)
             val chapters = mutableListOf<Chapter>()
             val limit = 100
             val maxChapters = 2000
@@ -220,7 +205,7 @@ class MangaDexSource @Inject constructor(
 
     override suspend fun fetchPageList(chapterUrl: String): List<Page> =
         withContext(Dispatchers.IO) {
-            val chapterId = chapterUrl.trimEnd('/').substringAfterLast('/')
+            val chapterId = slug(chapterUrl)
             // Still call at-home API for the hash — no other way to get it.
             // Ignore the returned baseUrl (volunteer node); use the stable origin CDN instead.
             val json = getJson("$apiBase/at-home/server/$chapterId")
@@ -236,6 +221,11 @@ class MangaDexSource @Inject constructor(
                 )
             }
         }
+
+    private fun coverUrl(uuid: String, relationships: JSONArray): String =
+        findCoverFileName(relationships)
+            ?.let { "https://uploads.mangadex.org/covers/$uuid/$it.256.jpg" }
+            .orEmpty()
 
     private fun findCoverFileName(relationships: JSONArray): String? {
         for (i in 0 until relationships.length()) {

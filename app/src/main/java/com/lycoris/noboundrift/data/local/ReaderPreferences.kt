@@ -1,10 +1,7 @@
 package com.lycoris.noboundrift.data.local
 
 import android.content.SharedPreferences
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,41 +27,21 @@ class ReaderPreferences @Inject constructor(private val prefs: SharedPreferences
         const val MAX_NOVEL_FONT_SIZE = 32
     }
 
-    fun getPreloadMode(): PreloadMode =
-        prefs.getString(KEY_PRELOAD_MODE, DEFAULT.name)
-            ?.let { runCatching { PreloadMode.valueOf(it) }.getOrDefault(DEFAULT) }
-            ?: DEFAULT
+    fun getPreloadMode(): PreloadMode = prefs.getEnum(KEY_PRELOAD_MODE, DEFAULT)
 
     fun setPreloadMode(mode: PreloadMode) {
         prefs.edit().putString(KEY_PRELOAD_MODE, mode.name).apply()
     }
 
-    fun observePreloadMode(): Flow<PreloadMode> = callbackFlow {
-        trySend(getPreloadMode())
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_PRELOAD_MODE) trySend(getPreloadMode())
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observePreloadMode(): Flow<PreloadMode> = prefs.observe(KEY_PRELOAD_MODE) { getPreloadMode() }
 
-    fun getReadingDirection(): ReadingDirection =
-        prefs.getString(KEY_READING_DIRECTION, DEFAULT_READING_DIRECTION.name)
-            ?.let { runCatching { ReadingDirection.valueOf(it) }.getOrDefault(DEFAULT_READING_DIRECTION) }
-            ?: DEFAULT_READING_DIRECTION
+    fun getReadingDirection(): ReadingDirection = prefs.getEnum(KEY_READING_DIRECTION, DEFAULT_READING_DIRECTION)
 
     fun setReadingDirection(dir: ReadingDirection) {
         prefs.edit().putString(KEY_READING_DIRECTION, dir.name).apply()
     }
 
-    fun observeReadingDirection(): Flow<ReadingDirection> = callbackFlow {
-        trySend(getReadingDirection())
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_READING_DIRECTION) trySend(getReadingDirection())
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observeReadingDirection(): Flow<ReadingDirection> = prefs.observe(KEY_READING_DIRECTION) { getReadingDirection() }
 
     fun getKeepScreenOn(): Boolean =
         prefs.getBoolean(KEY_KEEP_SCREEN_ON, DEFAULT_KEEP_SCREEN_ON)
@@ -73,14 +50,7 @@ class ReaderPreferences @Inject constructor(private val prefs: SharedPreferences
         prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply()
     }
 
-    fun observeKeepScreenOn(): Flow<Boolean> = callbackFlow {
-        trySend(getKeepScreenOn())
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_KEEP_SCREEN_ON) trySend(getKeepScreenOn())
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observeKeepScreenOn(): Flow<Boolean> = prefs.observe(KEY_KEEP_SCREEN_ON) { getKeepScreenOn() }
 
     /** Text size (sp) used by the novel reader. */
     fun getNovelFontSize(): Int =
@@ -91,12 +61,5 @@ class ReaderPreferences @Inject constructor(private val prefs: SharedPreferences
         prefs.edit().putInt(KEY_NOVEL_FONT_SIZE, sizeSp.coerceIn(MIN_NOVEL_FONT_SIZE, MAX_NOVEL_FONT_SIZE)).apply()
     }
 
-    fun observeNovelFontSize(): Flow<Int> = callbackFlow {
-        trySend(getNovelFontSize())
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_NOVEL_FONT_SIZE) trySend(getNovelFontSize())
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observeNovelFontSize(): Flow<Int> = prefs.observe(KEY_NOVEL_FONT_SIZE) { getNovelFontSize() }
 }

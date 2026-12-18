@@ -84,7 +84,7 @@ import com.lycoris.noboundrift.presentation.theme.ReadIndicator
 fun DetailScreen(
     onChapterClick: (sourceId: Long, mangaId: String, chapterUrl: String, mangaTitle: String) -> Unit,
     onBackClick: () -> Unit,
-    onMigrateToSource: ((title: String) -> Unit)? = null,
+    onMigrateToSource: ((sourceId: Long, title: String) -> Unit)? = null,
     viewModel: DetailViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -159,9 +159,10 @@ fun DetailScreen(
                             modifier = Modifier.padding(32.dp),
                         ) {
                             Text(text = state.message, color = MaterialTheme.colorScheme.error)
-                            if (viewModel.isSourceOffline && onMigrateToSource != null) {
-                                Button(onClick = { onMigrateToSource("") }) {
-                                    Text("Search on MangaDex")
+                            val target = viewModel.migrateTarget
+                            if (viewModel.isSourceOffline && onMigrateToSource != null && target != null) {
+                                Button(onClick = { onMigrateToSource(target.first, "") }) {
+                                    Text("Search on ${target.second}")
                                 }
                             } else {
                                 Button(onClick = viewModel::retry) { Text("Retry") }
@@ -190,7 +191,12 @@ fun DetailScreen(
                         onDownloadAll = viewModel::downloadAllChapters,
                         onCancelAll = viewModel::cancelAllDownloads,
                         onDeleteDownload = viewModel::deleteDownload,
-                        onMigrateToSource = if (state.manga.sourceId == 3L) onMigrateToSource else null,
+                        migrateTargetName = viewModel.migrateTarget?.second,
+                        onMigrateToSource = viewModel.migrateTarget
+                            ?.takeIf { viewModel.isSourceOffline }
+                            ?.let { (targetId, _) ->
+                                onMigrateToSource?.let { migrate -> { title: String -> migrate(targetId, title) } }
+                            },
                     )
                 }
             }
@@ -331,6 +337,7 @@ private fun MangaDetail(
     onDownloadAll: () -> Unit,
     onCancelAll: () -> Unit,
     onDeleteDownload: (String) -> Unit,
+    migrateTargetName: String?,
     onMigrateToSource: ((String) -> Unit)? = null,
 ) {
     val continueChapter = remember(manga.chapters, lastReadChapterUrl) {
@@ -423,13 +430,13 @@ private fun MangaDetail(
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
                             Text(
-                                text = "Manhwaz is unreachable. Find this title elsewhere.",
+                                text = "$sourceName is unreachable. Find this title elsewhere.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
                         }
                         TextButton(onClick = { onMigrateToSource(manga.title) }) {
-                            Text("MangaDex")
+                            Text(migrateTargetName.orEmpty())
                         }
                     }
                 }

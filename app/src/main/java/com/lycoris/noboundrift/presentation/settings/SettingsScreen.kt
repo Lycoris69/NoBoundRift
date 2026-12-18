@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,7 +40,6 @@ fun SettingsScreen(
     onNavigateToReader: () -> Unit,
     onNavigateToLibrary: () -> Unit,
     onNavigateToDownloads: () -> Unit,
-    onNavigateToNavigation: () -> Unit,
     onNavigateToAccessibility: () -> Unit,
     onNavigateToBackup: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -90,13 +88,6 @@ fun SettingsScreen(
                 title = "Downloads",
                 subtitle = "${uiState.downloadConcurrency} ${if (uiState.downloadConcurrency == 1) "chapter" else "chapters"} at a time",
                 onClick = onNavigateToDownloads,
-            )
-            InsetDivider()
-            SectionEntry(
-                icon = Icons.Default.Tune,
-                title = "Navigation",
-                subtitle = if (uiState.showDiscoverTab) "Discover tab visible" else "Discover tab hidden",
-                onClick = onNavigateToNavigation,
             )
             InsetDivider()
             SectionEntry(

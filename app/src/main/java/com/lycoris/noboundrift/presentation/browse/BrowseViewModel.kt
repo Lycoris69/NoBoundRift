@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -34,7 +35,6 @@ data class BrowseUiState(
     val canLoadMore: Boolean = true,
     val searchQuery: String = "",
     val isCrossSourceSearch: Boolean = false,
-    val isDiscoverMode: Boolean = false,
     /** True when the active source timed out due to a Cloudflare challenge. */
     val needsCfBypass: Boolean = false,
     /** Root URL to open in the WebView bypass dialog (e.g. "https://manhwaz.com"). */
@@ -73,17 +73,8 @@ class BrowseViewModel @Inject constructor(
     private var sourceId: Long = 0L
 
     private val initialQuery = savedStateHandle.get<String>("query") ?: ""
-    private val altTitles: List<String> = savedStateHandle.get<String>("altTitles")
-        ?.split("|")
-        ?.filter { it.isNotBlank() }
-        ?: emptyList()
 
-    private val _uiState = MutableStateFlow(
-        BrowseUiState(
-            searchQuery = initialQuery,
-            isDiscoverMode = altTitles.isNotEmpty(),
-        )
-    )
+    private val _uiState = MutableStateFlow(BrowseUiState(searchQuery = initialQuery))
     val uiState: StateFlow<BrowseUiState> = _uiState.asStateFlow()
 
     init {
@@ -101,18 +92,13 @@ class BrowseViewModel @Inject constructor(
 
         viewModelScope.launch {
             var initialized = false
-            sourcePreferences.observeSelectedSourceId().collect { newSourceId ->
+            sourcePreferences.observeSelectedSourceId().map(sourceManager::resolveSourceId).collect { newSourceId ->
                 if (!initialized) {
                     initialized = true
                     sourceId = newSourceId
                     val showDates = runCatching { sourceManager.getSource(newSourceId).providesLatestDates }.getOrDefault(true)
                     _uiState.update { it.copy(showDateGroups = showDates, currentSourceId = newSourceId, genres = genresOf(newSourceId)) }
-                    if (altTitles.isNotEmpty()) {
-                        val allTitles = (listOf(initialQuery) + altTitles).filter { it.isNotBlank() }.distinct()
-                        launchMultiTitleSearch(allTitles)
-                    } else {
-                        loadPage(page = 1)
-                    }
+                    loadPage(page = 1)
                 } else if (newSourceId != sourceId) {
                     sourceId = newSourceId
                     searchJob?.cancel()
@@ -367,55 +353,9 @@ class BrowseViewModel @Inject constructor(
         }
     }
 
-    private fun launchMultiTitleSearch(titles: List<String>) {
-        loadJob?.cancel()
-        loadJob = viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null, isCrossSourceSearch = true) }
-            // Discover recommendations come from AniList (manga/manhwa) — skip novel sources.
-            val allSources = sourceManager.getAllSources().filter { !it.isNovel }
-            val deferreds = allSources.flatMap { source ->
-                titles.map { title ->
-                    async {
-                        runCatching {
-                            getMangaList(sourceId = source.id, page = 1, query = title)
-                                .getOrElse { emptyList() }
-                        }
-                            .onFailure { if (it is CancellationException) throw it }
-                            .getOrElse { emptyList() }
-                    }
-                }
-            }
-            val allResults = deferreds.awaitAll()
-                .flatten()
-                .distinctBy { "${it.sourceId}_${it.url}" }
-            _uiState.update {
-                it.copy(
-                    manga = allResults,
-                    isLoading = false,
-                    isCrossSourceSearch = true,
-                    canLoadMore = false,
-                )
-            }
-        }
-    }
-
-    /**
-     * Returns a (targetUrl, host) pair for sources known to require a Cloudflare WebView
-     * bypass on timeout, or null if the source does not need one.
-     */
-    private fun cfInfoForSource(sourceId: Long): Pair<String, String>? = when (sourceId) {
-        3L -> "https://manhwaz.com" to "manhwaz.com"          // ManhwazSource
-        6L -> "https://manhuatop.org" to "manhuatop.org"      // ManhuaTopSource
-        7L -> "https://www.mgeko.cc" to "www.mgeko.cc"        // MgekoSource (CF since Dec 2026)
-        9L -> "https://manhwatop.com" to "manhwatop.com"      // ManhwaTopSource
-        else -> null
-    }
-
-    fun exitDiscoverMode() {
-        loadJob?.cancel()
-        searchJob?.cancel()
-        crossSourceJob?.cancel()
-        _uiState.update { BrowseUiState(searchQuery = "", isDiscoverMode = false) }
-        loadPage(page = 1)
-    }
+    /** (targetUrl, host) for the Cloudflare WebView bypass, or null if the source needs none. */
+    private fun cfInfoForSource(sourceId: Long): Pair<String, String>? =
+        runCatching { sourceManager.getSource(sourceId) }.getOrNull()
+            ?.takeIf { it.usesCloudflare }
+            ?.let { it.baseUrl to it.baseUrl.removePrefix("https://") }
 }

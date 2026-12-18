@@ -9,6 +9,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.lycoris.noboundrift.data.download.ChapterDownloadWorker
 import com.lycoris.noboundrift.data.download.DownloadForegroundWorker
+import com.lycoris.noboundrift.data.download.NOVEL_FILE
+import com.lycoris.noboundrift.data.download.NOVEL_HEADING_PREFIX
 import com.lycoris.noboundrift.data.local.DownloadPreferences
 import com.lycoris.noboundrift.data.local.dao.DownloadDao
 import com.lycoris.noboundrift.data.local.entity.DownloadEntity
@@ -171,17 +173,17 @@ class DownloadRepositoryImpl @Inject constructor(
         if (entity.status != DownloadStatus.COMPLETED) return null
         val dir = File(entity.localDir)
         if (!dir.exists()) return null
-        // Novel chapters are stored as text (see ChapterDownloadWorker.NOVEL_FILE).
-        val novelFile = File(dir, ChapterDownloadWorker.NOVEL_FILE)
+        // Novel chapters are stored as text (see writeChapterPages).
+        val novelFile = File(dir, NOVEL_FILE)
         if (novelFile.exists()) {
             return novelFile.readLines()
                 .filter { it.isNotBlank() }
                 .mapIndexed { index, line ->
-                    val isHeading = line.startsWith(ChapterDownloadWorker.NOVEL_HEADING_PREFIX)
+                    val isHeading = line.startsWith(NOVEL_HEADING_PREFIX)
                     Page(
                         index = index,
                         imageUrl = "",
-                        text = if (isHeading) line.removePrefix(ChapterDownloadWorker.NOVEL_HEADING_PREFIX) else line,
+                        text = if (isHeading) line.removePrefix(NOVEL_HEADING_PREFIX) else line,
                         isHeading = isHeading,
                     )
                 }

@@ -1,10 +1,7 @@
 package com.lycoris.noboundrift.data.local
 
 import android.content.SharedPreferences
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -58,83 +55,43 @@ class AppearancePreferences @Inject constructor(private val prefs: SharedPrefere
 
     // ── Theme ─────────────────────────────────────────────────────────────────
 
-    fun getAppTheme(): AppTheme =
-        prefs.getString(KEY_APP_THEME, DEFAULT_THEME.name)
-            ?.let { runCatching { AppTheme.valueOf(it) }.getOrDefault(DEFAULT_THEME) }
-            ?: DEFAULT_THEME
+    fun getAppTheme(): AppTheme = prefs.getEnum(KEY_APP_THEME, DEFAULT_THEME)
 
     fun setAppTheme(theme: AppTheme) {
         prefs.edit().putString(KEY_APP_THEME, theme.name).apply()
     }
 
-    fun observeAppTheme(): Flow<AppTheme> = callbackFlow {
-        trySend(getAppTheme())
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_APP_THEME) trySend(getAppTheme())
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observeAppTheme(): Flow<AppTheme> = prefs.observe(KEY_APP_THEME) { getAppTheme() }
 
     // ── Accent colour ─────────────────────────────────────────────────────────
 
-    fun getAccentColor(): AccentColor =
-        prefs.getString(KEY_ACCENT_COLOR, DEFAULT_ACCENT.name)
-            ?.let { runCatching { AccentColor.valueOf(it) }.getOrDefault(DEFAULT_ACCENT) }
-            ?: DEFAULT_ACCENT
+    fun getAccentColor(): AccentColor = prefs.getEnum(KEY_ACCENT_COLOR, DEFAULT_ACCENT)
 
     fun setAccentColor(color: AccentColor) {
         prefs.edit().putString(KEY_ACCENT_COLOR, color.name).apply()
     }
 
-    fun observeAccentColor(): Flow<AccentColor> = callbackFlow {
-        trySend(getAccentColor())
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_ACCENT_COLOR) trySend(getAccentColor())
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observeAccentColor(): Flow<AccentColor> = prefs.observe(KEY_ACCENT_COLOR) { getAccentColor() }
 
     // ── Font ──────────────────────────────────────────────────────────────────
 
-    fun getAppFont(): AppFont =
-        prefs.getString(KEY_APP_FONT, DEFAULT_FONT.name)
-            ?.let { runCatching { AppFont.valueOf(it) }.getOrDefault(DEFAULT_FONT) }
-            ?: DEFAULT_FONT
+    fun getAppFont(): AppFont = prefs.getEnum(KEY_APP_FONT, DEFAULT_FONT)
 
     fun setAppFont(font: AppFont) {
         prefs.edit().putString(KEY_APP_FONT, font.name).apply()
     }
 
-    fun observeAppFont(): Flow<AppFont> = callbackFlow {
-        trySend(getAppFont())
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_APP_FONT) trySend(getAppFont())
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observeAppFont(): Flow<AppFont> = prefs.observe(KEY_APP_FONT) { getAppFont() }
 
     // ── Preset theme ──────────────────────────────────────────────────────────
 
-    fun getAppPreset(): AppPreset =
-        prefs.getString(KEY_APP_PRESET, DEFAULT_PRESET.name)
-            ?.let { runCatching { AppPreset.valueOf(it) }.getOrDefault(DEFAULT_PRESET) }
-            ?: DEFAULT_PRESET
+    fun getAppPreset(): AppPreset = prefs.getEnum(KEY_APP_PRESET, DEFAULT_PRESET)
 
     fun setAppPreset(preset: AppPreset) {
         prefs.edit().putString(KEY_APP_PRESET, preset.name).apply()
     }
 
-    fun observeAppPreset(): Flow<AppPreset> = callbackFlow {
-        trySend(getAppPreset())
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_APP_PRESET) trySend(getAppPreset())
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observeAppPreset(): Flow<AppPreset> = prefs.observe(KEY_APP_PRESET) { getAppPreset() }
 
     // ── Hide bottom bar labels ─────────────────────────────────────────────────
 
@@ -144,12 +101,5 @@ class AppearancePreferences @Inject constructor(private val prefs: SharedPrefere
         prefs.edit().putBoolean(KEY_HIDE_BAR_LABELS, hide).apply()
     }
 
-    fun observeHideBottomBarLabels(): Flow<Boolean> = callbackFlow {
-        trySend(getHideBottomBarLabels())
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY_HIDE_BAR_LABELS) trySend(getHideBottomBarLabels())
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }.distinctUntilChanged()
+    fun observeHideBottomBarLabels(): Flow<Boolean> = prefs.observe(KEY_HIDE_BAR_LABELS) { getHideBottomBarLabels() }
 }

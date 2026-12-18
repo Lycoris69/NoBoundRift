@@ -1,0 +1,96 @@
+{
+ "data": [
+  {
+   "id": "64a93898-3c15-4285-b304-3f23a6d825c6",
+   "type": "manga",
+   "attributes": {
+    "title": {
+     "ja-ro": "Sousou no Frieren: Betsutan"
+    },
+    "status": "ongoing",
+    "updatedAt": "2026-12-12T05:58:03+00:00",
+    "description": {
+     "en": "A manga adaptation of [*Frieren: Beyond Journey's End -Prelude- Volume 1*](https",
+     "ja": "『小説 葬送のフリーレン ～前奏～』(著・八目迷)の物語が、山田鐘人先生の監修、アベツカサ先生の作画により、漫画『葬送のフリーレン 別譚』となって『週刊少年サン"
+    },
+    "tags": [
+     {
+      "attributes": {
+       "name": {
+        "en": "Monsters"
+       }
+      }
+     },
+     {
+      "attributes": {
+       "name": {
+        "en": "Action"
+       }
+      }
+     },
+     {
+      "attributes": {
+       "name": {
+        "en": "Demons"
+       }
+      }
+     }
+    ]
+   },
+   "relationships": [
+    {
+     "type": "cover_art",
+     "attributes": {
+      "fileName": "92590173-341d-407c-93c6-b87a273aa065.jpg"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9906dfa8-52c9-40ac-8eef-1099a85c8611",
+   "type": "manga",
+   "attributes": {
+    "title": {
+     "ja-ro": "Sousou no Frieren Anthology ~Kotonaru Tabi o Tanoshimu Mahou~"
+    },
+    "status": "completed",
+    "updatedAt": "2026-12-05T16:17:33+00:00",
+    "description": {
+     "en": "**An anthology featuring five different journeys!**\n\nA slightly different take f",
+     "ja": "５つの異なる旅路を楽しむアンソロジー！\n『葬送のフリーレン』本編とはひと味違った\n\nこんな旅もあったかも？\n\n5人の作家が描く、5つの異なる旅路。\n\n■フリーレ"
+    },
+    "tags": [
+     {
+      "attributes": {
+       "name": {
+        "en": "Monsters"
+       }
+      }
+     },
+     {
+      "attributes": {
+       "name": {
+        "en": "Demons"
+       }
+      }
+     },
+     {
+      "attributes": {
+       "name": {
+        "en": "Anthology"
+       }
+      }
+     }
+    ]
+   },
+   "relationships": [
+    {
+     "type": "cover_art",
+     "attributes": {
+      "fileName": "0f874820-f723-4e37-846c-ddef0781c47a.jpg"
+     }
+    }
+   ]
+  }
+ ]
+}

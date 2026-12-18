@@ -1,10 +1,12 @@
 package com.lycoris.noboundrift.data.remote.source
 
 import com.lycoris.noboundrift.domain.model.MangaStatus
+import com.lycoris.noboundrift.domain.model.Page
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
@@ -14,8 +16,8 @@ import java.util.Locale
  * Base class for all HTTP-backed [Source] implementations.
  *
  * Centralises:
- * - [getDocument] — HTTP GET with `response.isSuccessful` guard + Jsoup parse
- * - [getRawHtml] — HTTP GET that returns raw HTML string (used by Astro/SSR sites)
+ * - [fetch] / [getDocument] / [getRawHtml] — requests with the `response.isSuccessful` guard
+ * - [withScheme], [firstAttr], [asImageUrl], [toPages] — URL and page-image normalisation
  * - [parseStatus] — maps common status strings to [MangaStatus]
  * - [parseDateMillis] — parses an absolute date string using the provided [DateTimeFormatter],
  *   with a fallback to relative ("X days ago") expressions
@@ -27,6 +29,8 @@ import java.util.Locale
 abstract class BaseHttpSource(protected val okHttpClient: OkHttpClient) : Source {
 
     companion object {
+        val CHAPTER_TITLE_NUMBER_REGEX = Regex("Chapter\\s*([\\d.]+)", RegexOption.IGNORE_CASE)
+
         // Matches both full-word ("2 hours ago", "3 days ago") and single-letter abbreviated
         // forms ("2h ago", "3d ago") used by some sources (e.g. ManhuaTop).
         // Group 1 — numeric amount; Group 2 — unit word or letter.
@@ -41,36 +45,49 @@ abstract class BaseHttpSource(protected val okHttpClient: OkHttpClient) : Source
     // -------------------------------------------------------------------------
 
     /**
-     * Executes a GET request to [url] and returns the parsed Jsoup [Document].
-     * Must be called from a background thread (IO dispatcher).
+     * Executes [request] and returns the body. Must be called from a background thread.
      *
      * @throws IllegalStateException on non-2xx response or empty body
      */
-    protected fun getDocument(url: String): Document {
-        val request = Request.Builder().url(url).build()
+    protected fun fetch(request: Request): String =
         okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code} from $url")
-            val body = response.body?.string()
-                ?: throw IllegalStateException("Empty response body from $url")
-            return Jsoup.parse(body, url)
+            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code} from ${request.url}")
+            response.body?.string()
+                ?: throw IllegalStateException("Empty response body from ${request.url}")
         }
-    }
+
+    /** GET [url] as a raw string, for sites that need regex/JSON extraction before Jsoup parsing. */
+    protected fun getRawHtml(url: String): String = fetch(Request.Builder().url(url).build())
+
+    /** GET [url] parsed with [url] as the base for `absUrl`. */
+    protected fun getDocument(url: String): Document = Jsoup.parse(getRawHtml(url), url)
+
+    // -------------------------------------------------------------------------
+    // URL / element helpers
+    // -------------------------------------------------------------------------
+
+    /** Adds the scheme to protocol-relative (`//host/...`) URLs. */
+    protected fun String.withScheme(): String = if (startsWith("//")) "https:$this" else this
+
+    /** Last path segment, used as manga / chapter id. */
+    protected fun slug(url: String): String = url.trimEnd('/').substringAfterLast('/')
+
+    /** First non-blank attribute among [names] (lazy-loading fallbacks), or "". */
+    protected fun Element.firstAttr(vararg names: String): String =
+        names.firstNotNullOfOrNull { name -> attr(name).takeIf { it.isNotBlank() } }.orEmpty()
+
+    /** A usable page image URL, or null for blanks and base64 placeholders. */
+    protected fun String.asImageUrl(): String? =
+        trim().takeUnless { it.isEmpty() || it.startsWith("data:") }?.withScheme()
 
     /**
-     * Executes a GET request to [url] and returns the raw HTML string.
-     * Useful for sites where additional regex/JSON extraction is needed before Jsoup parsing.
-     *
-     * @throws IllegalStateException on non-2xx response or empty body
+     * Indices are assigned *after* filtering so they are always 0-based and gap-free — gaps cause
+     * duplicate-key crashes in the reader when the next chapter is offset by `pages.size`.
      */
-    protected fun getRawHtml(url: String): String {
-        val request = Request.Builder().url(url).build()
-        okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code} from $url")
-            return response.body?.string()
-                ?: throw IllegalStateException("Empty response body from $url")
-        }
-    }
+    protected fun List<String>.toPages(refererUrl: String?): List<Page> =
+        mapIndexed { index, imageUrl -> Page(index = index, imageUrl = imageUrl, refererUrl = refererUrl) }
 
+    // -------------------------------------------------------------------------
     // -------------------------------------------------------------------------
     // Shared parsers
     // -------------------------------------------------------------------------

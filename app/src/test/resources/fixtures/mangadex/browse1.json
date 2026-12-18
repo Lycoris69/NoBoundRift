@@ -1,0 +1,95 @@
+{
+ "data": [
+  {
+   "id": "dc07afaa-643a-4bf4-a9d0-b21ecc101736",
+   "type": "manga",
+   "attributes": {
+    "title": {
+     "en": "I Met the Male Lead in Prison"
+    },
+    "status": "ongoing",
+    "updatedAt": "2025-02-16T14:35:54+00:00",
+    "description": {
+     "en": "I met the male lead in the prison. I know he's supposed to be a 19+ tragedy nove"
+    },
+    "tags": [
+     {
+      "attributes": {
+       "name": {
+        "en": "Reincarnation"
+       }
+      }
+     },
+     {
+      "attributes": {
+       "name": {
+        "en": "Long Strip"
+       }
+      }
+     },
+     {
+      "attributes": {
+       "name": {
+        "en": "Romance"
+       }
+      }
+     }
+    ]
+   },
+   "relationships": [
+    {
+     "type": "cover_art",
+     "attributes": {
+      "fileName": "9a73fd90-5e32-4284-b2ed-170119adbb8f.png"
+     }
+    }
+   ]
+  },
+  {
+   "id": "d0c60a11-0106-45cf-abfc-d131cb49868f",
+   "type": "manga",
+   "attributes": {
+    "title": {
+     "ja-ro": "Yuusha Party wo Tsuihou sareta Beast Tamer, Saikyoushu no Nekomimi Shoujo to Deau"
+    },
+    "status": "ongoing",
+    "updatedAt": "2026-10-21T21:47:48+00:00",
+    "description": {
+     "en": "Because Rein was a weak and simple beast tamer, he was expelled from the hero's ",
+     "es": "Debido a que Rein era un domador de bestias débil y simple, fue expulsado del gr"
+    },
+    "tags": [
+     {
+      "attributes": {
+       "name": {
+        "en": "Action"
+       }
+      }
+     },
+     {
+      "attributes": {
+       "name": {
+        "en": "Animals"
+       }
+      }
+     },
+     {
+      "attributes": {
+       "name": {
+        "en": "Romance"
+       }
+      }
+     }
+    ]
+   },
+   "relationships": [
+    {
+     "type": "cover_art",
+     "attributes": {
+      "fileName": "2899e1d9-39b8-42dd-b905-c05b430539cf.jpg"
+     }
+    }
+   ]
+  }
+ ]
+}

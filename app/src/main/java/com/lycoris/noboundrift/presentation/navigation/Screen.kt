@@ -4,11 +4,9 @@ sealed class Screen(val route: String) {
 
     data object Library : Screen("library")
 
-    data object Browse : Screen("browse?query={query}&altTitles={altTitles}") {
+    data object Browse : Screen("browse?query={query}") {
         const val ARG_QUERY = "query"
-        const val ARG_ALT_TITLES = "altTitles"
-        fun createRoute(query: String = "", altTitles: List<String> = emptyList()): String =
-            "browse?query=${query.encodeForNav()}&altTitles=${altTitles.joinToString("|").encodeForNav()}"
+        fun createRoute(query: String = ""): String = "browse?query=${query.encodeForNav()}"
     }
 
     data object Detail : Screen("detail/{sourceId}/{url}") {
@@ -27,18 +25,15 @@ sealed class Screen(val route: String) {
             "reader/$sourceId/${mangaId.encodeForNav()}/${chapterUrl.encodeForNav()}/${mangaTitle.encodeForNav()}"
     }
 
-    data object Recommendation : Screen("recommendation")
-
     data object Settings : Screen("settings")
 
     // Settings sub-screens — each is a full nav destination so the bottom bar
-    // hides automatically (their routes don't match the four root-tab routes).
+    // hides automatically (their routes don't match the root-tab routes).
     data object SettingsAppearance : Screen("settings/appearance")
     data object SettingsBrowse : Screen("settings/browse")
     data object SettingsReader : Screen("settings/reader")
     data object SettingsLibrary : Screen("settings/library")
     data object SettingsDownloads : Screen("settings/downloads")
-    data object SettingsNavigation : Screen("settings/navigation_prefs")
     data object SettingsAccessibility : Screen("settings/accessibility")
     data object SettingsBackup : Screen("settings/backup")
 }

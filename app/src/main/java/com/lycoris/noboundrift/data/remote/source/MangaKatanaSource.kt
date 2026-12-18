@@ -8,6 +8,7 @@ import com.lycoris.noboundrift.domain.model.Page
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import org.jsoup.nodes.Document
 import java.net.URLEncoder
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -55,34 +56,7 @@ class MangaKatanaSource @Inject constructor(
     private fun fetchBrowseResults(page: Int): List<MangaPreview> {
         // /latest lists by most-recently-updated; /manga lists by popularity. Use /latest.
         val url = if (page <= 1) "$baseUrl/latest" else "$baseUrl/latest/page/$page"
-        val doc = getDocument(url)
-        return doc.select("div#book_list div.item[data-id]").mapNotNull { element ->
-            val anchor = element.selectFirst("div.text h3.title > a") ?: return@mapNotNull null
-            val title = anchor.text().trim()
-            val mangaUrl = anchor.absUrl("href")
-            if (mangaUrl.isBlank()) return@mapNotNull null
-
-            val imgElement = element.selectFirst("div.wrap_img img")
-            val rawCover = imgElement?.absUrl("src") ?: ""
-            val coverUrl = if (rawCover.startsWith("//")) "https:$rawCover" else rawCover
-
-            val dateText = element.selectFirst("div.text div.date")?.text()?.trim() ?: ""
-            val latestChapterAt = parseDateMillis(dateText, DATE_FORMATTER)
-
-            // Prefer the data-id attribute; fall back to deriving the ID from the URL slug.
-            val rawId = element.attr("data-id")
-            val mangaId = rawId.takeIf { it.isNotBlank() }
-                ?: mangaUrl.trimEnd('/').substringAfterLast('/')
-
-            MangaPreview(
-                id = mangaId,
-                title = title,
-                coverUrl = coverUrl,
-                sourceId = id,
-                url = mangaUrl,
-                latestChapterAt = latestChapterAt,
-            )
-        }
+        return parseCards(getDocument(url), withDates = true)
     }
 
     /**
@@ -92,29 +66,30 @@ class MangaKatanaSource @Inject constructor(
     private fun fetchSearchResults(query: String): List<MangaPreview> {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val doc = getDocument("$baseUrl/?search=$encoded&search_by=book_name")
-        return doc.select("div#book_list div.item[data-id]").mapNotNull { element ->
+        return parseCards(doc, withDates = false)
+    }
+
+    // Selectors verified: 2026-08-08
+    private fun parseCards(doc: Document, withDates: Boolean): List<MangaPreview> =
+        doc.select("div#book_list div.item[data-id]").mapNotNull { element ->
             val anchor = element.selectFirst("div.text h3.title > a") ?: return@mapNotNull null
             val title = anchor.text().trim()
             val mangaUrl = anchor.absUrl("href")
             if (mangaUrl.isBlank()) return@mapNotNull null
 
-            val imgElement = element.selectFirst("div.wrap_img img")
-            val rawCover = imgElement?.absUrl("src") ?: ""
-            val coverUrl = if (rawCover.startsWith("//")) "https:$rawCover" else rawCover
-
-            val rawId = element.attr("data-id")
-            val mangaId = rawId.takeIf { it.isNotBlank() }
-                ?: mangaUrl.trimEnd('/').substringAfterLast('/')
+            val coverUrl = element.selectFirst("div.wrap_img img")?.absUrl("src").orEmpty().withScheme()
+            val dateText = element.selectFirst("div.text div.date")?.text()?.trim() ?: ""
 
             MangaPreview(
-                id = mangaId,
+                // Prefer the data-id attribute; fall back to deriving the ID from the URL slug.
+                id = element.attr("data-id").takeIf { it.isNotBlank() } ?: slug(mangaUrl),
                 title = title,
                 coverUrl = coverUrl,
                 sourceId = id,
                 url = mangaUrl,
+                latestChapterAt = if (withDates) parseDateMillis(dateText, DATE_FORMATTER) else 0L,
             )
         }
-    }
 
     // ---------------------------------------------------------------------------
     // fetchMangaDetail
@@ -128,9 +103,7 @@ class MangaKatanaSource @Inject constructor(
             val title = doc.selectFirst("h1.heading")?.text()?.trim() ?: ""
 
             // Cover lives inside a <picture> element; target the <img> child directly.
-            val imgElement = doc.selectFirst("div.cover img")
-            val rawCover = imgElement?.absUrl("src") ?: ""
-            val coverUrl = if (rawCover.startsWith("//")) "https:$rawCover" else rawCover
+            val coverUrl = doc.selectFirst("div.cover img")?.absUrl("src").orEmpty().withScheme()
 
             // First non-blank paragraph of the synopsis block.
             val synopsis = doc.select("div.summary > p")
@@ -145,7 +118,7 @@ class MangaKatanaSource @Inject constructor(
                 ?.text()?.trim() ?: ""
             val status = parseStatus(statusText)
 
-            val mangaId = url.trimEnd('/').substringAfterLast('/')
+            val mangaId = slug(url)
 
             Manga(
                 id = mangaId,
@@ -167,9 +140,8 @@ class MangaKatanaSource @Inject constructor(
     // Chapters are embedded directly in the manga page HTML — no AJAX step needed.
     override suspend fun fetchChapterList(mangaUrl: String): List<Chapter> =
         withContext(Dispatchers.IO) {
-            val mangaId = mangaUrl.trimEnd('/').substringAfterLast('/')
+            val mangaId = slug(mangaUrl)
             val doc = getDocument(mangaUrl)
-            val chapterNumberRegex = Regex("Chapter\\s*([\\d.]+)", RegexOption.IGNORE_CASE)
 
             // :has(div.chapter) filters out header <tr> rows that lack chapter content.
             val chapters = doc.select("div.chapters tr:has(div.chapter)").mapIndexedNotNull { index, tr ->
@@ -178,14 +150,14 @@ class MangaKatanaSource @Inject constructor(
                 if (chapterUrl.isBlank()) return@mapIndexedNotNull null
 
                 val chapterTitle = anchor.text().trim()
-                val number = chapterNumberRegex.find(chapterTitle)
+                val number = CHAPTER_TITLE_NUMBER_REGEX.find(chapterTitle)
                     ?.groupValues?.get(1)?.toFloatOrNull()
                     ?: index.toFloat()
 
                 val dateText = tr.selectFirst("td:nth-child(2) div.update_time")?.text()?.trim() ?: ""
                 val dateUpload = parseDateMillis(dateText, DATE_FORMATTER)
 
-                val chapterId = chapterUrl.trimEnd('/').substringAfterLast('/')
+                val chapterId = slug(chapterUrl)
 
                 Chapter(
                     id = chapterId,
@@ -226,15 +198,8 @@ class MangaKatanaSource @Inject constructor(
                 ?.filter { it.startsWith("http") }
                 ?: emptyList()
 
-            // mapNotNull first, then re-index with mapIndexed so that Page.index is always
-            // the 0-based position in the returned list — consistent with other sources and
-            // avoids duplicate-key crashes in the reader's LazyColumn.
-            imageUrls
-                .mapNotNull { url -> url.takeIf { it.isNotBlank() } }
-                .mapIndexed { index, imageUrl ->
-                    // The CDN at i1.mangakatana.com requires Referer: https://mangakatana.com/
-                    // The chapter HTML page itself does not need a special Referer.
-                    Page(index = index, imageUrl = imageUrl, refererUrl = "$baseUrl/")
-                }
+            // The CDN at i1.mangakatana.com requires Referer: https://mangakatana.com/
+            // The chapter HTML page itself does not need a special Referer.
+            imageUrls.toPages("$baseUrl/")
         }
 }

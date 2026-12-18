@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -87,26 +86,19 @@ fun BrowseScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        if (uiState.isDiscoverMode) {
-            DiscoverModeHeader(
-                title = uiState.searchQuery,
-                onExit = viewModel::exitDiscoverMode,
+        SearchBar(
+            query = uiState.searchQuery,
+            onQueryChange = viewModel::onSearchQueryChange,
+            currentSourceId = uiState.currentSourceId,
+            allSourceNames = allSourceNames,
+            onSourceSelected = viewModel::selectSource,
+        )
+        if (uiState.genres.isNotEmpty()) {
+            GenreChips(
+                genres = uiState.genres,
+                selected = uiState.selectedGenre,
+                onSelected = viewModel::onGenreSelected,
             )
-        } else {
-            SearchBar(
-                query = uiState.searchQuery,
-                onQueryChange = viewModel::onSearchQueryChange,
-                currentSourceId = uiState.currentSourceId,
-                allSourceNames = allSourceNames,
-                onSourceSelected = viewModel::selectSource,
-            )
-            if (uiState.genres.isNotEmpty()) {
-                GenreChips(
-                    genres = uiState.genres,
-                    selected = uiState.selectedGenre,
-                    onSelected = viewModel::onGenreSelected,
-                )
-            }
         }
 
         // Pull-to-refresh wraps all content below the search bar.
@@ -142,33 +134,6 @@ fun BrowseScreen(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun DiscoverModeHeader(title: String, onExit: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Icon(
-            imageVector = Icons.Default.AutoAwesome,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = onExit) {
-            Icon(Icons.Default.Close, contentDescription = "Exit Discover")
         }
     }
 }
@@ -348,17 +313,15 @@ private fun BrowseGrid(
         modifier = Modifier.fillMaxSize(),
     ) {
         if (isCrossSourceSearch) {
-            if (!uiState.isDiscoverMode) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        text = "No results on this source — showing results from other sources",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    text = "No results on this source — showing results from other sources",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
             }
             items(uiState.manga, key = { "${it.sourceId}_${it.url}" }) { preview ->
                 MangaCard(

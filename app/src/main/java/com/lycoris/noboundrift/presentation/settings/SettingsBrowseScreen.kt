@@ -106,7 +106,14 @@ fun SettingsBrowseScreen(
         ) {
             ListItem(
                 headlineContent = { Text("Source") },
-                supportingContent = { Text(selectedSource?.name ?: "—") },
+                supportingContent = {
+                    Column {
+                        Text(selectedSource?.name ?: "—")
+                        uiState.unreachableSources.forEach { source ->
+                            Text("${source.name} is unreachable", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                },
                 trailingContent = {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowForwardIos,

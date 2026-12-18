@@ -38,6 +38,12 @@ interface Source {
      */
     val isNovel: Boolean get() = false
 
+    /**
+     * True when the site sits behind a Cloudflare challenge: on a timeout or HTTP 403/503 Browse
+     * opens [baseUrl] in a WebView so the user can solve it.
+     */
+    val usesCloudflare: Boolean get() = false
+
     /** Genre names offered as a browse filter. Empty = the source has no genre browsing. */
     val genres: List<String> get() = emptyList()
 

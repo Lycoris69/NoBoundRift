@@ -1,0 +1,96 @@
+{
+ "data": [
+  {
+   "id": "5c7b34cb-b32b-4f3e-9a56-a2888693e852",
+   "type": "manga",
+   "attributes": {
+    "title": {
+     "en": "Digimon Dreamers"
+    },
+    "status": "completed",
+    "updatedAt": "2026-11-09T18:40:22+00:00",
+    "description": {
+     "en": "One day, Ritsu Kodo, a country boy, is sent into the world of the game he is pla",
+     "ja": "ある日、インドア派の少年 鼓堂リツは、自身がプレイするゲームの世界デジタルワールドに飛ばされてしまう！　そこで出会ったのはゲーム内で育てているデジモン・パルスモ"
+    },
+    "tags": [
+     {
+      "attributes": {
+       "name": {
+        "en": "Sci-Fi"
+       }
+      }
+     },
+     {
+      "attributes": {
+       "name": {
+        "en": "Monsters"
+       }
+      }
+     },
+     {
+      "attributes": {
+       "name": {
+        "en": "Action"
+       }
+      }
+     }
+    ]
+   },
+   "relationships": [
+    {
+     "type": "cover_art",
+     "attributes": {
+      "fileName": "fb51bf80-2eb6-4d7a-97e2-28be2521e8e8.jpg"
+     }
+    }
+   ]
+  },
+  {
+   "id": "660b033c-f568-4573-ad84-3e5b37524da9",
+   "type": "manga",
+   "attributes": {
+    "title": {
+     "ja-ro": "Mannen Kusamushiri to Sagesumareteiru E-Rank Boukensha, Jitsuwa Sekai Saikyou no \"Shokubutsu Majutsu\" de Musou Suru"
+    },
+    "status": "ongoing",
+    "updatedAt": "2026-12-09T21:30:12+00:00",
+    "description": {
+     "en": "A nameless weed, actually the world's strongest. \n\nFilma is an E-rank adventurer",
+     "ja": "**名もなき雑草、実は世界最強。**\n\nダンジョンに潜っては薬草を集めるEランク冒険者のフィルマ。\n周りの冒険者からは「万年草むしり」と呼ばれ蔑まれていた。\nそ"
+    },
+    "tags": [
+     {
+      "attributes": {
+       "name": {
+        "en": "Action"
+       }
+      }
+     },
+     {
+      "attributes": {
+       "name": {
+        "en": "Comedy"
+       }
+      }
+     },
+     {
+      "attributes": {
+       "name": {
+        "en": "Adventure"
+       }
+      }
+     }
+    ]
+   },
+   "relationships": [
+    {
+     "type": "cover_art",
+     "attributes": {
+      "fileName": "745fc7bd-d756-4024-a54d-7e0eb616a0be.jpg"
+     }
+    }
+   ]
+  }
+ ]
+}

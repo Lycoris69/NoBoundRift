@@ -1,0 +1,97 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write  # create the release
+  issues: write    # source-unreachable issues
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check tag, version and signing secret
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$HAS_KEY" = true ] || fail "Secret SIGNING_KEYSTORE_BASE64 is not set; refusing to sign with another key."
+          version=$(sed -n 's/^[[:space:]]*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          tag="v$version"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || fail "Unexpected versionName in app/build.gradle.kts"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            fail "Pushed tag does not match versionName ($version)"
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then fail "Release $tag already exists"; fi
+          # gh would reuse an existing tag and ignore --target, mislabelling a manual run's APK.
+          if sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$tag" --jq .sha 2>/dev/null) && [ "$sha" != "$GITHUB_SHA" ]; then
+            fail "Tag $tag already points at another commit"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Fails on compile errors, so they can never look like "every source is down".
+      - name: Offline tests
+        run: |
+          python3 .github/scripts/test_source_gate.py
+          ./gradlew :app:testDebugUnitTest
+
+      - name: Live source gate
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES_FILE: ${{ runner.temp }}/notes.md
+        run: python3 .github/scripts/source_gate.py release
+
+      - name: Build APK
+        env:
+          DISABLED: ${{ steps.gate.outputs.disabled }}
+        run: ./gradlew :app:assembleRelease ${DISABLED:+"-PdisabledSources=$DISABLED"}
+
+      - name: Align and sign
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          KS="$RUNNER_TEMP/signing.keystore"
+          trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
+          "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "NoBoundRift-$TAG.apk"
+          "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
+            --ks-key-alias androiddebugkey "NoBoundRift-$TAG.apk"
+          "$BT/apksigner" verify --print-certs "NoBoundRift-$TAG.apk"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          extra=()
+          if [[ "$TAG" == *-* ]]; then extra+=(--prerelease); fi
+          gh release create "$TAG" "NoBoundRift-$TAG.apk" --title "$TAG" --target "$GITHUB_SHA" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes "${extra[@]}"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: app/build/test-results/testDebugUnitTest/

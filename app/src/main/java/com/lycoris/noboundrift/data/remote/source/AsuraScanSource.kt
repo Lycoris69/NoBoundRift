@@ -77,7 +77,7 @@ class AsuraScanSource @Inject constructor(
 
             val coverUrl = img.attr("src").trim().takeIf { it.isNotBlank() }
                 ?: img.attr("data-src").trim().ifBlank { "" }
-            val mangaId = relativeHref.trimEnd('/').substringAfterLast('/')
+            val mangaId = slug(relativeHref)
 
             MangaPreview(id = mangaId, title = title, coverUrl = coverUrl, sourceId = id, url = mangaUrl)
         }
@@ -124,7 +124,7 @@ class AsuraScanSource @Inject constructor(
             val statusText = statusMatch?.groupValues?.get(1)?.trim() ?: ""
             val status = parseStatus(statusText)
 
-            val mangaId = url.trimEnd('/').substringAfterLast('/')
+            val mangaId = slug(url)
 
             Manga(
                 id = mangaId,
@@ -146,7 +146,7 @@ class AsuraScanSource @Inject constructor(
     // Chapters are embedded directly in the manga detail page HTML — no AJAX needed.
     override suspend fun fetchChapterList(mangaUrl: String): List<Chapter> =
         withContext(Dispatchers.IO) {
-            val mangaId = mangaUrl.trimEnd('/').substringAfterLast('/')
+            val mangaId = slug(mangaUrl)
             val doc = getDocument(mangaUrl)
 
             // Build number->isLocked map from ChapterListReact props (more reliable than HTML).
@@ -244,7 +244,7 @@ class AsuraScanSource @Inject constructor(
                         imageUrl.takeIf { it.isNotBlank() }
                     }.getOrNull()
                 }
-                .mapIndexed { index, imageUrl -> Page(index = index, imageUrl = imageUrl) }
+                .toPages(refererUrl = null)
         }
 
 }

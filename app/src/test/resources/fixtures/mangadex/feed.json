@@ -1,0 +1,49 @@
+{
+ "total": 4,
+ "data": [
+  {
+   "id": "b05d81f7-ea38-4b36-8ad5-802169d61b38",
+   "attributes": {
+    "chapter": "46",
+    "title": null,
+    "pages": 11,
+    "translatedLanguage": "he",
+    "externalUrl": null,
+    "publishAt": "2025-04-27T18:59:21+00:00"
+   }
+  },
+  {
+   "id": "d9109fa8-8fc7-48ee-b6ca-43f979edd4d1",
+   "attributes": {
+    "chapter": "0",
+    "title": "prologue ",
+    "pages": 10,
+    "translatedLanguage": "hi",
+    "externalUrl": null,
+    "publishAt": "2026-02-20T22:40:53+00:00"
+   }
+  },
+  {
+   "id": "a05e77dc-ff36-44e3-99a9-a36529a341a2",
+   "attributes": {
+    "chapter": "1",
+    "title": "Ch. 01",
+    "pages": 27,
+    "translatedLanguage": "pt-br",
+    "externalUrl": null,
+    "publishAt": "2025-05-09T14:43:57+00:00"
+   }
+  },
+  {
+   "id": "external-chapter",
+   "attributes": {
+    "chapter": "0",
+    "title": "Prólogo ",
+    "pages": 18,
+    "translatedLanguage": "pt-br",
+    "externalUrl": "https://example.invalid/read",
+    "publishAt": "2026-03-19T11:32:44+00:00"
+   }
+  }
+ ]
+}

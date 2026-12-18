@@ -39,6 +39,7 @@ class MgekoSource @Inject constructor(
     override val id: Long = 7L
     override val name: String = "Mgeko"
     override val baseUrl: String = "https://www.mgeko.cc"
+    override val usesCloudflare: Boolean = true
     // The browse-comics JSON API does not include last-update timestamps.
     // Skip date grouping so items stay in their source-defined order.
     override val providesLatestDates: Boolean = false
@@ -100,13 +101,7 @@ class MgekoSource @Inject constructor(
             .header("X-Requested-With", "XMLHttpRequest")
             .build()
 
-        val responseBody = okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IllegalStateException("HTTP ${response.code} from $apiUrl")
-            }
-            response.body?.string()
-                ?: throw IllegalStateException("Empty body from $apiUrl")
-        }
+        val responseBody = fetch(request)
 
         val json = JSONObject(responseBody)
         val numPages = json.optInt("num_pages", Int.MAX_VALUE)
@@ -125,15 +120,9 @@ class MgekoSource @Inject constructor(
                 ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
 
             // Browse listing uses eager loading (plain src), no lazy data-src
-            val imgElement = card.selectFirst(".comic-card__cover img")
-            val rawCover = imgElement?.attr("src") ?: ""
-            val coverUrl = when {
-                rawCover.startsWith("//") -> "https:$rawCover"
-                rawCover.isNotBlank() -> rawCover
-                else -> ""
-            }
+            val coverUrl = card.selectFirst(".comic-card__cover img")?.firstAttr("src").orEmpty().withScheme()
 
-            val mangaId = mangaUrl.trimEnd('/').substringAfterLast('/')
+            val mangaId = slug(mangaUrl)
             MangaPreview(
                 id = mangaId,
                 title = title,
@@ -170,10 +159,9 @@ class MgekoSource @Inject constructor(
                 val imgElement = card.selectFirst("figure.novel-cover img")
                 val rawCover = imgElement?.absUrl("src")?.takeIf { it.isNotBlank() }
                     ?: imgElement?.attr("data-src")?.takeIf { it.isNotBlank() } ?: ""
-                val coverUrl = if (rawCover.startsWith("//")) "https:$rawCover" else rawCover
+                val coverUrl = rawCover.withScheme()
 
-                val mangaId = mangaUrl.trimEnd('/').substringAfterLast('/')
-                MangaPreview(id = mangaId, title = title, coverUrl = coverUrl, sourceId = id, url = mangaUrl)
+                MangaPreview(id = slug(mangaUrl), title = title, coverUrl = coverUrl, sourceId = id, url = mangaUrl)
             }
     }
 
@@ -190,9 +178,7 @@ class MgekoSource @Inject constructor(
 
             // Detail cover uses figure.cover (not figure.novel-cover as in list cards)
             val imgElement = doc.selectFirst("figure.cover img")
-            val rawCover = imgElement?.attr("data-src")?.takeIf { it.isNotBlank() }
-                ?: imgElement?.attr("src") ?: ""
-            val coverUrl = if (rawCover.startsWith("//")) "https:$rawCover" else rawCover
+            val coverUrl = imgElement?.firstAttr("data-src", "src").orEmpty().withScheme()
 
             // Strip boilerplate prefix that some entries prepend to their synopsis
             val rawSynopsis = doc.selectFirst("p.description")?.text()?.trim() ?: ""
@@ -213,7 +199,7 @@ class MgekoSource @Inject constructor(
                 else -> MangaStatus.UNKNOWN
             }
 
-            val mangaId = url.trimEnd('/').substringAfterLast('/')
+            val mangaId = slug(url)
 
             Manga(
                 id = mangaId,
@@ -237,7 +223,7 @@ class MgekoSource @Inject constructor(
         withContext(Dispatchers.IO) {
             val allChaptersUrl = "${mangaUrl.trimEnd('/')}/all-chapters/"
             val doc = getDocument(allChaptersUrl)
-            val mangaId = mangaUrl.trimEnd('/').substringAfterLast('/')
+            val mangaId = slug(mangaUrl)
 
             val chapters = doc.select("ul.chapter-list li").mapIndexedNotNull { index, li ->
                 val anchor = li.selectFirst("a") ?: return@mapIndexedNotNull null
@@ -255,7 +241,7 @@ class MgekoSource @Inject constructor(
                 val datetime = li.selectFirst("time.chapter-update")?.attr("datetime") ?: ""
                 val dateUpload = parseMgekoDatetime(datetime)
 
-                val chapterId = chapterUrl.trimEnd('/').substringAfterLast('/')
+                val chapterId = slug(chapterUrl)
 
                 Chapter(
                     id = chapterId,
@@ -282,23 +268,9 @@ class MgekoSource @Inject constructor(
             // mgeko reader uses eager loading — src is always populated, no lazy data-src.
             // The CDN (imgsrv5.com) validates the Referer header, so refererUrl must be set
             // to the site root so OkHttp sends the correct header when downloading images.
-            //
-            // mapNotNull first, then re-index with mapIndexed so that Page.index is always
-            // the 0-based position in the returned list — gaps from skipped items would
-            // cause LazyColumn duplicate-key crashes when appending the next chapter.
             doc.select("div#chapter-reader img")
-                .mapNotNull { img ->
-                    val src = img.attr("src").trim()
-                    when {
-                        src.isBlank() -> null
-                        src.startsWith("data:") -> null    // skip base64 placeholders
-                        src.startsWith("//") -> "https:$src"
-                        else -> src
-                    }
-                }
-                .mapIndexed { index, imageUrl ->
-                    Page(index = index, imageUrl = imageUrl, refererUrl = "https://www.mgeko.cc/")
-                }
+                .mapNotNull { it.attr("src").asImageUrl() }
+                .toPages("https://www.mgeko.cc/")
         }
 
     // ---------------------------------------------------------------------------

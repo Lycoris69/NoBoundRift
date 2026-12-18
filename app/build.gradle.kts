@@ -10,7 +10,10 @@ android {
     testOptions {
         // Robolectric needs the merged manifest/resources for application tests.
         unitTests.isIncludeAndroidResources = true
+        // Tests under **/live/** hit the real sites: opt in with -PliveTests.
+        val liveTests = providers.gradleProperty("liveTests").isPresent
         unitTests.all {
+            if (liveTests) it.outputs.upToDateWhen { false } else it.exclude("**/live/**")
             // Robolectric reflects into JDK internals (e.g. FileDescriptor.fd for file Uris).
             it.jvmArgs(
                 "--add-opens=java.base/java.io=ALL-UNNAMED",
@@ -26,8 +29,13 @@ android {
         applicationId = "com.lycoris.noboundrift"
         minSdk = 26
         targetSdk = 35
-        versionCode = 102
-        versionName = "2.10.1"
+        versionCode = 103
+        versionName = "2.11.0-rc1"
+
+        // Release gating: -PdisabledSources=3,9 hides those source ids (see SourceManager).
+        val disabledSources = providers.gradleProperty("disabledSources").getOrElse("")
+        require(disabledSources.matches(Regex("[0-9, ]*"))) { "disabledSources must be a CSV of source ids" }
+        buildConfigField("String", "DISABLED_SOURCES", "\"$disabledSources\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

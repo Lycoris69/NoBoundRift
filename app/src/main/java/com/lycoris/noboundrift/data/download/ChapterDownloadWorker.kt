@@ -16,7 +16,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 
 @HiltWorker
@@ -34,11 +33,6 @@ class ChapterDownloadWorker @AssistedInject constructor(
         const val KEY_CHAPTER_URL = "chapterUrl"
         const val KEY_LOCAL_DIR = "localDir"
         const val KEY_MANGA_ID = "mangaId"
-
-        /** Novel chapters are saved as one paragraph per line in this file. */
-        const val NOVEL_FILE = "content.txt"
-        /** Line prefix marking the chapter heading inside [NOVEL_FILE]. */
-        const val NOVEL_HEADING_PREFIX = "# "
 
         private const val TAG = "ChapterDownloadWorker"
     }
@@ -73,46 +67,10 @@ class ChapterDownloadWorker @AssistedInject constructor(
             }
             ensureStillActive(chapterUrl)
 
-            val dir = File(localDir).also { it.mkdirs() }
-
-            if (source.isNovel) {
-                // Text chapter: a single small file, written atomically via a temp file.
-                downloadDao.updateProgress(chapterUrl, DownloadStatus.DOWNLOADING, 1, 0)
-                val content = pages.joinToString("\n") { page ->
-                    val text = page.text.orEmpty().replace('\n', ' ')
-                    if (page.isHeading) NOVEL_HEADING_PREFIX + text else text
-                }
-                val tmp = File(dir, "$NOVEL_FILE.tmp")
-                tmp.writeText(content)
-                if (!tmp.renameTo(File(dir, NOVEL_FILE))) error("Could not save $NOVEL_FILE")
-                downloadDao.updateProgress(chapterUrl, DownloadStatus.DOWNLOADING, 1, 1)
-            } else {
-                downloadDao.updateProgress(chapterUrl, DownloadStatus.DOWNLOADING, pages.size, 0)
-                pages.forEachIndexed { i, page ->
-                    val file = File(dir, "$i.jpg")
-                    if (!file.exists()) {
-                        val request = Request.Builder()
-                            .url(page.imageUrl)
-                            .apply { page.refererUrl?.let { addHeader("Referer", it) } }
-                            .build()
-                        val tmp = File(dir, "$i.jpg.tmp")
-                        okHttpClient.newCall(request).execute().use { response ->
-                            if (!response.isSuccessful) {
-                                throw IllegalStateException("HTTP ${response.code} fetching ${page.imageUrl}")
-                            }
-                            val body = response.body
-                                ?: throw IllegalStateException("Empty body for ${page.imageUrl}")
-                            body.byteStream().use { input ->
-                                tmp.outputStream().use { output -> input.copyTo(output) }
-                            }
-                        }
-                        // Rename only once fully written, so a cancelled download never leaves a
-                        // truncated page that a later retry would skip as "already downloaded".
-                        if (!tmp.renameTo(file)) error("Could not save page $i")
-                    }
-                    ensureStillActive(chapterUrl)
-                    downloadDao.updateProgress(chapterUrl, DownloadStatus.DOWNLOADING, pages.size, i + 1)
-                }
+            writeChapterPages(okHttpClient, pages, File(localDir), source.isNovel) { done, total ->
+                // Images re-check after every page; a novel's single file is checked below.
+                if (done > 0 && !source.isNovel) ensureStillActive(chapterUrl)
+                downloadDao.updateProgress(chapterUrl, DownloadStatus.DOWNLOADING, total, done)
             }
 
             ensureStillActive(chapterUrl)

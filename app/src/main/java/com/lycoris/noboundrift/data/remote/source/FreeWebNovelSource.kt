@@ -323,7 +323,6 @@ class FreeWebNovelSource @Inject constructor(
 
     /** Cover URL: prefer the plain JPEG `src` (covers need no Referer — verified). */
     private fun imageUrl(img: Element): String {
-        val raw = img.absUrl("src").ifBlank { img.attr("src") }
-        return if (raw.startsWith("//")) "https:$raw" else raw
+        return img.absUrl("src").ifBlank { img.attr("src") }.withScheme()
     }
 }

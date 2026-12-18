@@ -2,6 +2,7 @@ package com.lycoris.noboundrift.presentation.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lycoris.noboundrift.data.remote.source.SourceManager
 import com.lycoris.noboundrift.data.local.AccessibilityPreferences
 import com.lycoris.noboundrift.data.local.BrowsePreferences
 import com.lycoris.noboundrift.data.local.LibraryLayout
@@ -55,6 +56,8 @@ data class LibraryUiState(
     val hapticFeedback: Boolean = true,
     /** All chapter URLs (normalized) the user has marked read — used for "READ" badge in Downloads. */
     val readChapterUrls: Set<String> = emptySet(),
+    /** Sources gated off in this build (id to name): their entries are flagged and never hit the network. */
+    val unreachableSources: Map<Long, String> = emptyMap(),
 )
 
 @HiltViewModel
@@ -68,6 +71,7 @@ class LibraryViewModel @Inject constructor(
     private val deleteDownloadUseCase: DeleteDownloadUseCase,
     private val cancelAllDownloadsUseCase: CancelAllDownloadsUseCase,
     private val downloadRepository: DownloadRepository,
+    sourceManager: SourceManager,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -77,6 +81,7 @@ class LibraryViewModel @Inject constructor(
             roundedCovers = libraryPreferences.isRoundedCovers(),
             blurCovers = browsePreferences.isBlurCovers(),
             hapticFeedback = accessibilityPreferences.isHapticFeedback(),
+            unreachableSources = sourceManager.getUnreachableSources().associate { it.id to it.name },
         )
     )
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
@@ -246,12 +251,12 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { cancelAllDownloadsUseCase(mangaId) }
     }
 
-    /** Sets a 1–5 star rating for a manga. Pass 0 to clear. */
-    /** Removes every library entry for a permanently-offline source (e.g. Manhwaz = 3L). */
+    /** Removes every library entry for an unreachable source. */
     fun purgeSource(sourceId: Long) {
         viewModelScope.launch { repository.removeBySourceId(sourceId) }
     }
 
+    /** Sets a 1–5 star rating for a manga. Pass 0 to clear. */
     fun setRating(mangaId: String, rating: Int) {
         viewModelScope.launch { repository.setRating(mangaId, rating) }
     }

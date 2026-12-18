@@ -39,11 +39,10 @@ Personal Android manga and webtoon reader. Content is sourced by scraping third-
 - **Accent colour** — 6 preset palettes (Violet, Blue, Teal, Green, Rose, Orange) shown as inline swatches; tap to switch
 - **Font** — Default (Roboto) or Serif for all UI text
 
-### Browse & Discovery
+### Browse
 - Browse and search manga/webtoon across 8 sources
 - Refresh button in the Browse search bar to re-run the current search
 - Friendly offline error with WifiOff icon instead of a raw exception message
-- **Discover tab** — AniList-powered recommendations with cross-source search; toggle visibility in Settings
 - **Source label** on the manga detail page
 
 ## Sources

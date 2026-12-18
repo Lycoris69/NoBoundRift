@@ -14,7 +14,6 @@ import com.lycoris.noboundrift.data.local.DownloadPreferences
 import com.lycoris.noboundrift.data.local.LibraryLayout
 import com.lycoris.noboundrift.data.local.LibraryPreferences
 import com.lycoris.noboundrift.data.local.LibrarySortOrder
-import com.lycoris.noboundrift.data.local.NavigationPreferences
 import com.lycoris.noboundrift.data.local.PreloadMode
 import com.lycoris.noboundrift.data.local.ReaderPreferences
 import com.lycoris.noboundrift.data.local.ReadingDirection
@@ -25,17 +24,18 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 data class SettingsUiState(
     val sources: List<Source> = emptyList(),
+    val unreachableSources: List<Source> = emptyList(),
     val selectedSourceId: Long = 2L,
     val cacheSizeBytes: Long = 128L * 1024 * 1024,
     val preloadMode: PreloadMode = PreloadMode.ALWAYS,
     val libraryLayout: LibraryLayout = LibraryLayout.GRID,
     val downloadConcurrency: Int = DownloadPreferences.DEFAULT_CONCURRENCY,
-    val showDiscoverTab: Boolean = NavigationPreferences.DEFAULT_SHOW_DISCOVER,
     val appTheme: AppTheme = AppearancePreferences.DEFAULT_THEME,
     val accentColor: AccentColor = AppearancePreferences.DEFAULT_ACCENT,
     val appFont: AppFont = AppearancePreferences.DEFAULT_FONT,
@@ -66,7 +66,6 @@ class SettingsViewModel @Inject constructor(
     private val readerPreferences: ReaderPreferences,
     private val libraryPreferences: LibraryPreferences,
     private val downloadPreferences: DownloadPreferences,
-    private val navigationPreferences: NavigationPreferences,
     private val appearancePreferences: AppearancePreferences,
     private val browsePreferences: BrowsePreferences,
     private val accessibilityPreferences: AccessibilityPreferences,
@@ -77,7 +76,7 @@ class SettingsViewModel @Inject constructor(
     val uiState: StateFlow<SettingsUiState> = combine(
         // inner 1: source / cache / preload / library layout / download concurrency
         combine(
-            sourcePreferences.observeSelectedSourceId(),
+            sourcePreferences.observeSelectedSourceId().map(sourceManager::resolveSourceId),
             cachePreferences.observeCacheSizeBytes(),
             readerPreferences.observePreloadMode(),
             libraryPreferences.observeLibraryLayout(),
@@ -85,15 +84,14 @@ class SettingsViewModel @Inject constructor(
         ) { selectedId, cacheSizeBytes, preloadMode, libraryLayout, concurrency ->
             PartialSettings(selectedId, cacheSizeBytes, preloadMode, libraryLayout, concurrency)
         },
-        // inner 2: navigation + appearance core + preset
+        // inner 2: appearance core + preset
         combine(
-            navigationPreferences.observeShowDiscover(),
             appearancePreferences.observeAppTheme(),
             appearancePreferences.observeAccentColor(),
             appearancePreferences.observeAppFont(),
             appearancePreferences.observeAppPreset(),
-        ) { showDiscover, appTheme, accentColor, appFont, appPreset ->
-            AppearancePartial(showDiscover, appTheme, accentColor, appFont, appPreset)
+        ) { appTheme, accentColor, appFont, appPreset ->
+            AppearancePartial(appTheme, accentColor, appFont, appPreset)
         },
         // inner 3: reader extras + library extras
         combine(
@@ -118,12 +116,12 @@ class SettingsViewModel @Inject constructor(
     ) { partial, appearance, readerLibrary, browseExtras ->
         SettingsUiState(
             sources = sourceManager.getAllSources().sortedBy { it.id },
+            unreachableSources = sourceManager.getUnreachableSources().sortedBy { it.id },
             selectedSourceId = partial.selectedSourceId,
             cacheSizeBytes = partial.cacheSizeBytes,
             preloadMode = partial.preloadMode,
             libraryLayout = partial.libraryLayout,
             downloadConcurrency = partial.downloadConcurrency,
-            showDiscoverTab = appearance.showDiscover,
             appTheme = appearance.appTheme,
             accentColor = appearance.accentColor,
             appFont = appearance.appFont,
@@ -148,7 +146,6 @@ class SettingsViewModel @Inject constructor(
     fun setPreloadMode(mode: PreloadMode) { readerPreferences.setPreloadMode(mode) }
     fun setLibraryLayout(layout: LibraryLayout) { libraryPreferences.setLibraryLayout(layout) }
     fun setDownloadConcurrency(value: Int) { downloadPreferences.setConcurrency(value) }
-    fun setShowDiscoverTab(show: Boolean) { navigationPreferences.setShowDiscover(show) }
     fun setAppTheme(theme: AppTheme) { appearancePreferences.setAppTheme(theme) }
     fun setAccentColor(color: AccentColor) { appearancePreferences.setAccentColor(color) }
     fun setAppFont(font: AppFont) { appearancePreferences.setAppFont(font) }
@@ -174,7 +171,6 @@ private data class PartialSettings(
 )
 
 private data class AppearancePartial(
-    val showDiscover: Boolean,
     val appTheme: AppTheme,
     val accentColor: AccentColor,
     val appFont: AppFont,

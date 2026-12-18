@@ -1,0 +1,48 @@
+{
+ "data": {
+  "id": "32d76d19-8a05-4db0-9fc2-e0b0648fe9d0",
+  "type": "manga",
+  "attributes": {
+   "title": {
+    "ko-ro": "Na Honjaman Level-Up"
+   },
+   "status": "completed",
+   "updatedAt": "2025-12-26T14:07:52+00:00",
+   "description": {
+    "de": "Als sich vor zehn Jahren das „Gate“ öffnete und unsere Welt sich mit der von Mon",
+    "en": "10 years ago, after “the Gate” that connected the real world with the monster wo"
+   },
+   "tags": [
+    {
+     "attributes": {
+      "name": {
+       "en": "Award Winning"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "name": {
+       "en": "Monsters"
+      }
+     }
+    },
+    {
+     "attributes": {
+      "name": {
+       "en": "Action"
+      }
+     }
+    }
+   ]
+  },
+  "relationships": [
+   {
+    "type": "cover_art",
+    "attributes": {
+     "fileName": "e90bdc47-c8b9-4df7-b2c0-17641b645ee1.jpg"
+    }
+   }
+  ]
+ }
+}
